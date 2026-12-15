@@ -22,11 +22,11 @@
       "screenshots": [],
       "versions": [
         {
-          "version": "0.3.0",
+          "version": "0.3.1",
           "date": "2026-12-15",
-          "localizedDescription": "Full app: HEVC/HEIC compression, HDR and audio passthrough, live quality settings and size estimates, duplicate review.",
-          "downloadURL": "https://github.com/Leboxis/hevc-open/releases/download/v0.3.0/HEVCutOpen.ipa",
-          "size": 447933,
+          "localizedDescription": "Maintenance build: faster, safer library scan with PhotoKit timeouts and iCloud handling; verified audio; duplicate review fixes.",
+          "downloadURL": "https://github.com/Leboxis/hevc-open/releases/download/v0.3.1/HEVCutOpen.ipa",
+          "size": 448303,
           "minOSVersion": "17.0"
         }
       ],
