@@ -26,6 +26,8 @@ struct RootView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .background {
                 BackgroundTaskManager.shared.scheduleIfNeeded()
+            } else if phase == .active {
+                Task { await store.bootstrap() }
             }
         }
         .alert(

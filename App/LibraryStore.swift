@@ -40,6 +40,7 @@ final class LibraryStore {
     var selectedDuplicateIDs: Set<String> = []
     var isScanningDuplicates = false
     var duplicateProgress = 0.0
+    var hasScannedDuplicates = false
 
     private let library = AppServices.library
     private let queue = AppServices.queue
@@ -50,7 +51,8 @@ final class LibraryStore {
         let savedPreset = UserDefaults.standard.string(forKey: Keys.preset) ?? ""
         preset = CompressionPreset.preset(id: savedPreset) ?? .defaultPreset
         replaceOriginals = UserDefaults.standard.bool(forKey: Keys.replaceOriginals)
-        imageFormat = ImageFormat(rawValue: UserDefaults.standard.string(forKey: Keys.imageFormat) ?? "heic") ?? .heic
+        let savedFormat = ImageFormat(rawValue: UserDefaults.standard.string(forKey: Keys.imageFormat) ?? "heic") ?? .heic
+        imageFormat = savedFormat.isAvailable ? savedFormat : .heic
         eventTask = nil
         eventTask = Task { [weak self] in
             await self?.observeEvents()
@@ -156,6 +158,7 @@ final class LibraryStore {
         selectedDuplicateIDs = Set(found.flatMap { $0.defaultSelection })
         isScanningDuplicates = false
         duplicateProgress = 1
+        hasScannedDuplicates = true
     }
 
     func toggleDuplicateSelection(_ identifier: String) {

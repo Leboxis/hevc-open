@@ -16,6 +16,7 @@ struct DuplicatesView: View {
                     GlassNavHeader(
                         title: "Duplicates",
                         showsBack: true,
+                        showsTools: false,
                         onBack: { dismiss() }
                     )
 
@@ -66,7 +67,7 @@ struct DuplicatesView: View {
             Text("They move to Recently Deleted for 30 days.")
         }
         .task {
-            if store.duplicates.isEmpty, !store.isScanningDuplicates, store.items.count > 1 {
+            if !store.hasScannedDuplicates, !store.isScanningDuplicates, store.items.count > 1 {
                 await store.scanDuplicates()
             }
         }

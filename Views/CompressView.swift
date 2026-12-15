@@ -7,6 +7,7 @@ struct CompressView: View {
 
     @State private var selectedItem: MediaItem?
     @State private var showSettings = false
+    @State private var showDuplicates = false
     @State private var showSort = false
     @State private var showFilter = false
     @State private var showDeleteConfirmation = false
@@ -38,6 +39,9 @@ struct CompressView: View {
                         action: handlePrimary
                     )
                     .padding(.horizontal, 16)
+
+                    duplicatesLink
+                        .padding(.horizontal, 16)
 
                     if store.authorization == .limited {
                         limitedBanner
@@ -73,6 +77,9 @@ struct CompressView: View {
         }
         .sheet(isPresented: $showSettings) {
             SettingsView()
+        }
+        .fullScreenCover(isPresented: $showDuplicates) {
+            DuplicatesView()
         }
         .sheet(isPresented: $store.showSummary) {
             CompressionSummarySheet(stats: store.stats)
@@ -136,8 +143,38 @@ struct CompressView: View {
         }
     }
 
-    private var emptyState: some View {
-        VStack(spacing: 14) {
+    private var duplicatesLink: some View {
+        Button {
+            showDuplicates = true
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "square.on.square")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(Theme.blue)
+                    .frame(width: 24)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Duplicate cleaner")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.white)
+                    Text("Exact and similar media, on-device")
+                        .font(.caption)
+                        .foregroundStyle(Theme.secondaryText)
+                }
+
+                Spacer()
+
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(Theme.secondaryText)
+            }
+            .padding(14)
+            .surfaceCard(cornerRadius: 18)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var emptyState: some View {        VStack(spacing: 14) {
             Image(systemName: "photo.on.rectangle.angled")
                 .font(.system(size: 28, weight: .light))
                 .foregroundStyle(Theme.secondaryText)

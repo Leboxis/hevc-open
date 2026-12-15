@@ -160,10 +160,14 @@ struct DuplicateDetector: Sendable {
                         continue
                     }
 
-                    var distance: Float = 0
-                    try? left.observation.computeDistance(&distance, to: right.observation)
-                    if distance < 0.32 {
-                        pairs.append((left.item.id, right.item.id))
+                    var distance: Float = .greatestFiniteMagnitude
+                    do {
+                        try left.observation.computeDistance(&distance, to: right.observation)
+                        if distance < 0.32 {
+                            pairs.append((left.item.id, right.item.id))
+                        }
+                    } catch {
+                        continue
                     }
                 }
                 progress(0.85 + 0.15 * Double(leftIndex + 1) / Double(prints.count))
