@@ -215,6 +215,7 @@ struct SettingsView: View {
                         set: { store.setQuality($0) }
                     )
                 )
+                .disabled(store.isCompressing)
 
                 HStack {
                     Text("Smaller")
@@ -226,6 +227,7 @@ struct SettingsView: View {
             }
 
             presetChips
+                .disabled(store.isCompressing)
 
             HStack(spacing: 6) {
                 featurePill("HEVC")

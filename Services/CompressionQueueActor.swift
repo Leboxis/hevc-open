@@ -13,6 +13,7 @@ actor CompressionQueueActor {
     private let continuation: AsyncStream<CompressionEvent>.Continuation
     private var pending: [CompressionJob] = []
     private var current: CompressionJob?
+    private var itemCache: [String: MediaItem] = [:]
     private var stats = CompressionStats()
     private var isRunning = false
     private var stopRequested = false
@@ -46,6 +47,7 @@ actor CompressionQueueActor {
                 ).estimatedBytes
             )
         }
+        itemCache = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
         lastOptions = options
         stats = CompressionStats()
         stats.start()
@@ -124,10 +126,33 @@ actor CompressionQueueActor {
         options: CompressionOptions,
         cancellation: CancellationBox
     ) async throws -> Int64 {
-        guard let item = await library.fetchItem(identifier: job.assetIdentifier) else {
+        guard let item = itemCache[job.assetIdentifier] else {
+            if let fetched = await library.fetchItem(identifier: job.assetIdentifier) {
+                itemCache[job.assetIdentifier] = fetched
+                return try await run(
+                    job: job,
+                    item: fetched,
+                    options: options,
+                    cancellation: cancellation
+                )
+            }
             throw CompressionFailure.assetUnavailable
         }
 
+        return try await run(
+            job: job,
+            item: item,
+            options: options,
+            cancellation: cancellation
+        )
+    }
+
+    private func run(
+        job: CompressionJob,
+        item: MediaItem,
+        options: CompressionOptions,
+        cancellation: CancellationBox
+    ) async throws -> Int64 {
         let fileExtension = item.kind == .video ? "mov" : options.imageFormat.fileExtension
         let outputURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("hevc-output-\(UUID().uuidString)")

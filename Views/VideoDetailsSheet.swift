@@ -86,6 +86,7 @@ struct VideoDetailsSheet: View {
                                 set: { store.setQuality($0) }
                             )
                         )
+                        .disabled(store.isCompressing)
 
                         HStack {
                             Text("Smaller")
