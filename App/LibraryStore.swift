@@ -1,0 +1,259 @@
+import Foundation
+import Observation
+import Photos
+import SwiftUI
+
+@MainActor
+@Observable
+final class LibraryStore {
+    private enum Keys {
+        static let preset = "hevc.presetID"
+        static let replaceOriginals = "hevc.replaceOriginals"
+        static let imageFormat = "hevc.imageFormat"
+    }
+
+    var authorization: PhotoAuthorization = .notDetermined
+    var items: [MediaItem] = []
+    var preset: CompressionPreset {
+        didSet { UserDefaults.standard.set(preset.id, forKey: Keys.preset) }
+    }
+    var replaceOriginals: Bool {
+        didSet { UserDefaults.standard.set(replaceOriginals, forKey: Keys.replaceOriginals) }
+    }
+    var imageFormat: ImageFormat {
+        didSet { UserDefaults.standard.set(imageFormat.rawValue, forKey: Keys.imageFormat) }
+    }
+
+    var sortOrder: MediaSortOrder = .newest
+    var filter: MediaFilter = .all
+    var isLoading = false
+    var errorMessage: String?
+
+    var activeJobs: [String: CompressionJob] = [:]
+    var currentJob: CompressionJob?
+    var queuePhase: QueuePhase = .idle
+    var queueTotal = 0
+    var stats = CompressionStats()
+    var showSummary = false
+
+    var duplicates: [DuplicateGroup] = []
+    var selectedDuplicateIDs: Set<String> = []
+    var isScanningDuplicates = false
+    var duplicateProgress = 0.0
+
+    private let library = AppServices.library
+    private let queue = AppServices.queue
+    private let duplicatesDetector = AppServices.duplicates
+    @ObservationIgnored private var eventTask: Task<Void, Never>?
+
+    init() {
+        let savedPreset = UserDefaults.standard.string(forKey: Keys.preset) ?? ""
+        preset = CompressionPreset.preset(id: savedPreset) ?? .defaultPreset
+        replaceOriginals = UserDefaults.standard.bool(forKey: Keys.replaceOriginals)
+        imageFormat = ImageFormat(rawValue: UserDefaults.standard.string(forKey: Keys.imageFormat) ?? "heic") ?? .heic
+        eventTask = nil
+        eventTask = Task { [weak self] in
+            await self?.observeEvents()
+        }
+    }
+
+    var summary: LibrarySummary {
+        LibrarySummary(items: items, preset: preset)
+    }
+
+    var visibleItems: [MediaItem] {
+        let filtered = items.filter { filter.matches($0) }
+        return sortOrder.sorted(filtered, preset: preset)
+    }
+
+    var isCompressing: Bool {
+        switch queuePhase {
+        case .running, .paused: true
+        case .idle, .finished: false
+        }
+    }
+
+    var currentProgress: Double {
+        currentJob?.phase.progress ?? 0
+    }
+
+    var currentItem: MediaItem? {
+        guard let currentJob else { return nil }
+        return items.first { $0.id == currentJob.assetIdentifier }
+    }
+
+    var duplicateSavings: Int64 {
+        duplicates.reduce(Int64(0)) { $0 + $1.potentialSavingsBytes }
+    }
+
+    func bootstrap() async {
+        authorization = library.authorizationStatus()
+        if authorization.canReadLibrary {
+            await reload()
+        }
+    }
+
+    func requestAccess() async {
+        authorization = await library.requestAuthorization()
+        if authorization.canReadLibrary {
+            await reload()
+        }
+    }
+
+    func reload() async {
+        guard authorization.canReadLibrary else { return }
+        isLoading = true
+        let fetched = await library.fetchItems()
+        items = fetched
+        isLoading = false
+    }
+
+    func startCompression(deleteOriginalsApproved: Bool, items selectedItems: [MediaItem]? = nil) async {
+        let candidates = (selectedItems ?? visibleItems).filter { $0.byteCount > 0 }
+        guard !candidates.isEmpty else {
+            errorMessage = "There is nothing to compress here."
+            return
+        }
+
+        let options = CompressionOptions(
+            preset: preset,
+            replaceOriginals: replaceOriginals,
+            originalsDeletionApproved: replaceOriginals && deleteOriginalsApproved,
+            imageFormat: imageFormat
+        )
+
+        let started = await queue.enqueue(items: candidates, options: options)
+        if !started {
+            errorMessage = "A compression is already running."
+        }
+    }
+
+    func stopCompression() async {
+        await queue.stop()
+    }
+
+    func job(for identifier: String) -> CompressionJob? {
+        activeJobs[identifier]
+    }
+
+    func scanDuplicates() async {
+        guard !isScanningDuplicates else { return }
+        guard items.count > 1 else {
+            duplicates = []
+            return
+        }
+
+        isScanningDuplicates = true
+        duplicateProgress = 0
+
+        let found = await duplicatesDetector.findDuplicates(in: items) { [weak self] fraction in
+            Task { @MainActor [weak self] in
+                self?.duplicateProgress = fraction
+            }
+        }
+
+        duplicates = found
+        selectedDuplicateIDs = Set(found.flatMap { $0.defaultSelection })
+        isScanningDuplicates = false
+        duplicateProgress = 1
+    }
+
+    func toggleDuplicateSelection(_ identifier: String) {
+        if selectedDuplicateIDs.contains(identifier) {
+            selectedDuplicateIDs.remove(identifier)
+        } else {
+            selectedDuplicateIDs.insert(identifier)
+        }
+    }
+
+    func clearDuplicateSelection() {
+        selectedDuplicateIDs.removeAll()
+    }
+
+    func deleteSelectedDuplicates() async {
+        let identifiers = Array(selectedDuplicateIDs)
+        guard !identifiers.isEmpty else { return }
+
+        do {
+            try await library.deleteAssets(identifiers: identifiers)
+            duplicates = duplicates.compactMap { group in
+                let remaining = group.items.filter { !selectedDuplicateIDs.contains($0.id) }
+                guard remaining.count > 1 else { return nil }
+                let savings = remaining.dropFirst().reduce(Int64(0)) { $0 + $1.byteCount }
+                return DuplicateGroup(
+                    id: group.id,
+                    kind: group.kind,
+                    items: remaining,
+                    potentialSavingsBytes: savings
+                )
+            }
+            selectedDuplicateIDs.removeAll()
+            await reload()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func deleteOriginal(_ item: MediaItem) async {
+        do {
+            try await library.deleteAssets(identifiers: [item.id])
+            await reload()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func toggleFavorite(_ item: MediaItem) async {
+        do {
+            try await library.setFavorite(identifiers: [item.id], isFavorite: !item.isFavorite)
+            await reload()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func observeEvents() async {
+        for await event in queue.events {
+            switch event {
+            case .queueStarted(let total):
+                queueTotal = total
+                queuePhase = .running(total: total)
+                activeJobs = [:]
+                currentJob = nil
+                stats = CompressionStats()
+
+            case .jobStarted(let job):
+                activeJobs[job.assetIdentifier] = job
+                currentJob = job
+
+            case .progress(let identifier, let fraction):
+                guard var job = activeJobs[identifier] else { continue }
+                job.phase = .compressing(progress: fraction)
+                job.updatedAt = .now
+                activeJobs[identifier] = job
+                if currentJob?.id == job.id {
+                    currentJob = job
+                }
+
+            case .jobCompleted(let job), .jobFailed(let job):
+                activeJobs[job.assetIdentifier] = job
+                if currentJob?.id == job.id {
+                    currentJob = nil
+                }
+
+            case .queuePaused(let reason):
+                queuePhase = .paused(reason)
+
+            case .queueResumed:
+                queuePhase = .running(total: queueTotal)
+
+            case .queueFinished(let finalStats):
+                stats = finalStats
+                queuePhase = .finished
+                currentJob = nil
+                showSummary = true
+                await reload()
+            }
+        }
+    }
+}

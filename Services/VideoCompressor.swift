@@ -1,0 +1,358 @@
+import AudioToolbox
+import AVFoundation
+import CoreMedia
+import CoreVideo
+import Darwin
+import Foundation
+import os
+import VideoToolbox
+
+struct VideoCompressionResult: Sendable {
+    let outputByteCount: Int64
+    let duration: TimeInterval
+}
+
+struct VideoCompressor: Sendable {
+    private static let logger = Logger(subsystem: "com.leboxis.hevcutopen", category: "VideoCompressor")
+
+    func compress(
+        sourceURL: URL,
+        outputURL: URL,
+        preset: CompressionPreset,
+        cancellation: CancellationBox,
+        progress: @escaping @Sendable (Double) -> Void
+    ) async throws -> VideoCompressionResult {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<VideoCompressionResult, Error>) in
+            let thread = Thread {
+                do {
+                    let result = try Self.run(
+                        sourceURL: sourceURL,
+                        outputURL: outputURL,
+                        preset: preset,
+                        cancellation: cancellation,
+                        progress: progress
+                    )
+                    continuation.resume(returning: result)
+                } catch {
+                    continuation.resume(throwing: error)
+                }
+            }
+            thread.name = "HEVCut.VideoCompressor"
+            thread.qualityOfService = .userInitiated
+            thread.start()
+        }
+    }
+
+    private static func run(
+        sourceURL: URL,
+        outputURL: URL,
+        preset: CompressionPreset,
+        cancellation: CancellationBox,
+        progress: @escaping @Sendable (Double) -> Void
+    ) throws -> VideoCompressionResult {
+        let fileManager = FileManager.default
+        try? fileManager.removeItem(at: outputURL)
+
+        let asset = AVURLAsset(url: sourceURL)
+        guard let videoTrack = asset.tracks(withMediaType: .video).first,
+              let formatDescription = videoTrack.formatDescriptions.first else {
+            throw CompressionFailure.sourceUnreadable
+        }
+
+        let subtype = CMFormatDescriptionGetMediaSubType(formatDescription)
+        let codec = fourCCString(subtype)
+        if codec == "dvh1" || codec == "dvhe" {
+            throw CompressionFailure.dolbyVision
+        }
+        guard codec == "hvc1" || codec == "hev1" || codec == "avc1" || codec == "avc3" else {
+            throw CompressionFailure.unsupportedMedia
+        }
+
+        let naturalSize = videoTrack.naturalSize
+        let width = Int(abs(naturalSize.width).rounded())
+        let height = Int(abs(naturalSize.height).rounded())
+        guard width > 1, height > 1 else { throw CompressionFailure.sourceUnreadable }
+
+        let extensions = CMFormatDescriptionGetExtensions(formatDescription) as? [String: Any]
+        let bits = (extensions?[kCMFormatDescriptionExtension_BitsPerComponent as String] as? NSNumber)?.intValue ?? 8
+        let transfer = extensions?[kCMFormatDescriptionExtension_TransferFunction as String] as? String
+        let isHDR = transfer == (kCMFormatDescriptionTransferFunction_ITU_R_2100_HLG as String)
+            || transfer == (kCMFormatDescriptionTransferFunction_SMPTE_ST_2084_PQ as String)
+        let isTenBit = bits > 8 || isHDR
+        let pixelFormat = isTenBit
+            ? kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange
+            : kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
+
+        let nominalFrameRate = Double(videoTrack.nominalFrameRate)
+        let frameRate = nominalFrameRate > 0 ? min(max(nominalFrameRate, 24), 60) : 30
+        let sourceBitrate = Double(videoTrack.estimatedDataRate)
+        let desiredBitrate = preset.videoBitsPerPixelPerFrame
+            * Double(width * height)
+            * frameRate
+            * (isHDR ? 1.25 : 1)
+        let cappedBitrate = sourceBitrate > 0 ? min(desiredBitrate, sourceBitrate * 0.85) : desiredBitrate
+        let targetBitrate = Int(max(500_000, min(150_000_000, cappedBitrate)))
+
+        let reader = try AVAssetReader(asset: asset)
+        let writer = try AVAssetWriter(outputURL: outputURL, fileType: .mov)
+        writer.shouldOptimizeForNetworkUse = true
+        writer.metadata = asset.metadata
+
+        let videoOutput = AVAssetReaderTrackOutput(
+            track: videoTrack,
+            outputSettings: [kCVPixelBufferPixelFormatTypeKey as String: pixelFormat]
+        )
+        videoOutput.alwaysCopiesSampleData = false
+        guard reader.canAdd(videoOutput) else { throw CompressionFailure.encodingFailed("The reader cannot accept the video track.") }
+        reader.add(videoOutput)
+
+        var compressionProperties: [String: Any] = [
+            AVVideoAverageBitRateKey: targetBitrate,
+            AVVideoMaxKeyFrameIntervalKey: max(1, Int((frameRate * 2).rounded())),
+            AVVideoExpectedSourceFrameRateKey: Int(frameRate.rounded()),
+            AVVideoAllowFrameReorderingKey: true
+        ]
+        compressionProperties[AVVideoProfileLevelKey] = isTenBit
+            ? kVTProfileLevel_HEVC_Main10_AutoLevel
+            : kVTProfileLevel_HEVC_Main_AutoLevel
+
+        var videoSettings: [String: Any] = [
+            AVVideoCodecKey: AVVideoCodecType.hevc,
+            AVVideoWidthKey: width,
+            AVVideoHeightKey: height,
+            AVVideoCompressionPropertiesKey: compressionProperties
+        ]
+        if let colorProperties = colorProperties(from: formatDescription) {
+            videoSettings[AVVideoColorPropertiesKey] = colorProperties
+        }
+
+        let videoInput = AVAssetWriterInput(mediaType: .video, outputSettings: videoSettings)
+        videoInput.expectsMediaDataInRealTime = false
+        videoInput.transform = videoTrack.preferredTransform
+        guard writer.canAdd(videoInput) else { throw CompressionFailure.encodingFailed("The writer cannot accept the HEVC track.") }
+        writer.add(videoInput)
+
+        let audioPipelines = makeAudioPipelines(asset: asset, reader: reader, writer: writer)
+
+        guard writer.startWriting() else {
+            throw CompressionFailure.encodingFailed(writer.error?.localizedDescription ?? "startWriting")
+        }
+        writer.startSession(atSourceTime: .zero)
+        guard reader.startReading() else {
+            writer.cancelWriting()
+            throw CompressionFailure.encodingFailed(reader.error?.localizedDescription ?? "startReading")
+        }
+
+        let duration = asset.duration.seconds
+        var videoFinished = false
+        var lastProgress = -1.0
+        var stalledIterations = 0
+
+        do {
+            while true {
+                if cancellation.isCancelled {
+                    reader.cancelReading()
+                    writer.cancelWriting()
+                    throw CompressionFailure.cancelled
+                }
+
+                var didWork = false
+
+                if !videoFinished, videoInput.isReadyForMoreMediaData {
+                    if let sample = videoOutput.copyNextSampleBuffer() {
+                        guard videoInput.append(sample) else {
+                            throw CompressionFailure.encodingFailed(
+                                writer.error?.localizedDescription ?? "HEVC append failed"
+                            )
+                        }
+                        didWork = true
+
+                        if duration > 0 {
+                            let seconds = CMSampleBufferGetPresentationTimeStamp(sample).seconds
+                            let fraction = min(max(seconds / duration, 0), 1)
+                            if fraction - lastProgress >= 0.01 {
+                                lastProgress = fraction
+                                progress(fraction)
+                            }
+                        }
+                    } else {
+                        videoFinished = true
+                    }
+                }
+
+                for pipeline in audioPipelines where !pipeline.finished {
+                    guard pipeline.input.isReadyForMoreMediaData else { continue }
+                    if let sample = pipeline.output.copyNextSampleBuffer() {
+                        guard pipeline.input.append(sample) else {
+                            throw CompressionFailure.encodingFailed(
+                                writer.error?.localizedDescription ?? "audio append failed"
+                            )
+                        }
+                        didWork = true
+                    } else {
+                        pipeline.finished = true
+                    }
+                }
+
+                if videoFinished, audioPipelines.allSatisfy({ $0.finished }) {
+                    break
+                }
+                if writer.status == .failed {
+                    throw CompressionFailure.encodingFailed(writer.error?.localizedDescription ?? "writer failed")
+                }
+                if reader.status == .failed {
+                    throw CompressionFailure.encodingFailed(reader.error?.localizedDescription ?? "reader failed")
+                }
+
+                if didWork {
+                    stalledIterations = 0
+                } else {
+                    stalledIterations += 1
+                    if stalledIterations > 15_000 {
+                        throw CompressionFailure.encodingFailed("The encoder stopped responding.")
+                    }
+                    usleep(2_000)
+                }
+            }
+
+            videoInput.markAsFinished()
+            for pipeline in audioPipelines {
+                pipeline.input.markAsFinished()
+            }
+
+            let semaphore = DispatchSemaphore(value: 0)
+            writer.finishWriting { semaphore.signal() }
+            semaphore.wait()
+
+            guard writer.status == .completed else {
+                throw CompressionFailure.encodingFailed(writer.error?.localizedDescription ?? "finishWriting")
+            }
+
+            let attributes = try fileManager.attributesOfItem(atPath: outputURL.path)
+            let outputBytes = (attributes[.size] as? NSNumber)?.int64Value ?? 0
+            guard outputBytes > 0 else { throw CompressionFailure.outputMissing }
+
+            progress(1)
+            logger.debug("Video compressed to \(outputBytes, privacy: .public) bytes")
+            return VideoCompressionResult(outputByteCount: outputBytes, duration: duration)
+        } catch {
+            if writer.status == .writing {
+                writer.cancelWriting()
+            }
+            reader.cancelReading()
+            try? fileManager.removeItem(at: outputURL)
+            throw error
+        }
+    }
+
+    private static func makeAudioPipelines(
+        asset: AVAsset,
+        reader: AVAssetReader,
+        writer: AVAssetWriter
+    ) -> [AudioPipeline] {
+        var pipelines: [AudioPipeline] = []
+
+        for track in asset.tracks(withMediaType: .audio) {
+            let hint = track.formatDescriptions.first
+            let passthroughInput = AVAssetWriterInput(
+                mediaType: .audio,
+                outputSettings: nil,
+                sourceFormatHint: hint
+            )
+            passthroughInput.expectsMediaDataInRealTime = false
+
+            if writer.canAdd(passthroughInput) {
+                let output = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
+                if reader.canAdd(output) {
+                    reader.add(output)
+                    writer.add(passthroughInput)
+                    pipelines.append(AudioPipeline(output: output, input: passthroughInput))
+                    continue
+                }
+            }
+
+            let aacSettings: [String: Any] = [
+                AVFormatIDKey: kAudioFormatMPEG4AAC,
+                AVSampleRateKey: 48_000,
+                AVNumberOfChannelsKey: 2,
+                AVEncoderBitRateKey: 160_000
+            ]
+            let aacInput = AVAssetWriterInput(mediaType: .audio, outputSettings: aacSettings)
+            aacInput.expectsMediaDataInRealTime = false
+
+            let pcmSettings: [String: Any] = [
+                AVFormatIDKey: kAudioFormatLinearPCM,
+                AVLinearPCMBitDepthKey: 16,
+                AVLinearPCMIsFloatKey: false,
+                AVLinearPCMIsBigEndianKey: false,
+                AVLinearPCMIsNonInterleaved: false
+            ]
+            let pcmOutput = AVAssetReaderTrackOutput(track: track, outputSettings: pcmSettings)
+
+            if writer.canAdd(aacInput), reader.canAdd(pcmOutput) {
+                reader.add(pcmOutput)
+                writer.add(aacInput)
+                pipelines.append(AudioPipeline(output: pcmOutput, input: aacInput))
+            }
+        }
+
+        return pipelines
+    }
+
+    private static func colorProperties(from description: CMFormatDescription) -> [String: Any]? {
+        guard let extensions = CMFormatDescriptionGetExtensions(description) as? [String: Any] else {
+            return nil
+        }
+
+        var properties: [String: Any] = [:]
+
+        if let primaries = extensions[kCMFormatDescriptionExtension_ColorPrimaries as String] as? String {
+            switch primaries {
+            case "ITU_R_709_2": properties[AVVideoColorPrimariesKey] = AVVideoColorPrimaries_ITU_R_709_2
+            case "ITU_R_2020": properties[AVVideoColorPrimariesKey] = AVVideoColorPrimaries_ITU_R_2020
+            case "P3_D65": properties[AVVideoColorPrimariesKey] = AVVideoColorPrimaries_P3_D65
+            default: break
+            }
+        }
+
+        if let transfer = extensions[kCMFormatDescriptionExtension_TransferFunction as String] as? String {
+            switch transfer {
+            case "ITU_R_709_2": properties[AVVideoTransferFunctionKey] = AVVideoTransferFunction_ITU_R_709_2
+            case "ITU_R_2100_HLG": properties[AVVideoTransferFunctionKey] = AVVideoTransferFunction_ITU_R_2100_HLG
+            case "SMPTE_ST_2084_PQ": properties[AVVideoTransferFunctionKey] = AVVideoTransferFunction_SMPTE_ST_2084_PQ
+            default: break
+            }
+        }
+
+        if let matrix = extensions[kCMFormatDescriptionExtension_YCbCrMatrix as String] as? String {
+            switch matrix {
+            case "ITU_R_709_2": properties[AVVideoYCbCrMatrixKey] = AVVideoYCbCrMatrix_ITU_R_709_2
+            case "ITU_R_2020": properties[AVVideoYCbCrMatrixKey] = AVVideoYCbCrMatrix_ITU_R_2020
+            default: break
+            }
+        }
+
+        return properties.isEmpty ? nil : properties
+    }
+
+    private static func fourCCString(_ value: FourCharCode) -> String {
+        let bytes: [UInt8] = [
+            UInt8((value >> 24) & 0xFF),
+            UInt8((value >> 16) & 0xFF),
+            UInt8((value >> 8) & 0xFF),
+            UInt8(value & 0xFF)
+        ]
+        return String(bytes: bytes, encoding: .ascii) ?? ""
+    }
+}
+
+private final class AudioPipeline {
+    let output: AVAssetReaderTrackOutput
+    let input: AVAssetWriterInput
+    var finished = false
+
+    init(output: AVAssetReaderTrackOutput, input: AVAssetWriterInput) {
+        self.output = output
+        self.input = input
+    }
+}

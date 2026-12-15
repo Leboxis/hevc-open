@@ -1,0 +1,221 @@
+import Foundation
+import os
+
+actor CompressionQueueActor {
+    private static let logger = Logger(
+        subsystem: "com.leboxis.hevcutopen",
+        category: "CompressionQueue"
+    )
+
+    nonisolated let events: AsyncStream<CompressionEvent>
+
+    private let library: PhotoLibraryService
+    private let continuation: AsyncStream<CompressionEvent>.Continuation
+    private var pending: [CompressionJob] = []
+    private var current: CompressionJob?
+    private var stats = CompressionStats()
+    private var isRunning = false
+    private var stopRequested = false
+    private var currentCancellation: CancellationBox?
+    private var lastOptions: CompressionOptions?
+
+    init(library: PhotoLibraryService) {
+        self.library = library
+        let (stream, continuation) = AsyncStream.makeStream(of: CompressionEvent.self)
+        events = stream
+        self.continuation = continuation
+    }
+
+    var pendingCount: Int { pending.count + (current == nil ? 0 : 1) }
+    var hasPendingJobs: Bool { isRunning || !pending.isEmpty }
+
+    @discardableResult
+    func enqueue(items: [MediaItem], options: CompressionOptions) -> Bool {
+        guard !isRunning, !items.isEmpty else { return false }
+
+        pending = items.map { item in
+            CompressionJob(
+                assetIdentifier: item.id,
+                kind: item.kind,
+                presetID: options.preset.id,
+                sourceBytes: item.byteCount,
+                estimatedBytes: item.estimatedSavings(using: options.preset).estimatedBytes
+            )
+        }
+        lastOptions = options
+        stats = CompressionStats()
+        stats.start()
+        stopRequested = false
+        isRunning = true
+        continuation.yield(.queueStarted(total: pending.count))
+        Task { await self.processQueue(options: options) }
+        return true
+    }
+
+    func stop() {
+        stopRequested = true
+        pending.removeAll()
+        currentCancellation?.cancel()
+    }
+
+    func resume() {
+        guard !isRunning, !pending.isEmpty, let options = lastOptions else { return }
+        isRunning = true
+        stopRequested = false
+        Task { await self.processQueue(options: options) }
+    }
+
+    private func processQueue(options: CompressionOptions) async {
+        defer {
+            isRunning = false
+            current = nil
+            currentCancellation = nil
+            stats.finish()
+            continuation.yield(.queueFinished(stats))
+        }
+
+        while !pending.isEmpty, !stopRequested {
+            await waitForThermalRecovery()
+            if stopRequested { break }
+
+            var job = pending.removeFirst()
+            current = job
+            let cancellation = CancellationBox()
+            currentCancellation = cancellation
+            job.phase = .preparing
+            job.updatedAt = .now
+            continuation.yield(.jobStarted(job))
+
+            do {
+                let outputBytes = try await run(job: job, options: options, cancellation: cancellation)
+                job.outputByteCount = outputBytes
+                job.phase = .completed(savedBytes: max(0, job.sourceBytes - outputBytes))
+                job.updatedAt = .now
+                stats.record(job)
+                continuation.yield(.jobCompleted(job))
+            } catch let failure as CompressionFailure {
+                job.phase = .failed(failure)
+                job.updatedAt = .now
+                stats.record(job)
+                continuation.yield(.jobFailed(job))
+            } catch is CancellationError {
+                job.phase = .cancelled
+                job.updatedAt = .now
+                stats.record(job)
+                continuation.yield(.jobFailed(job))
+            } catch {
+                job.phase = .failed(.encodingFailed(error.localizedDescription))
+                job.updatedAt = .now
+                stats.record(job)
+                continuation.yield(.jobFailed(job))
+            }
+
+            current = nil
+            currentCancellation = nil
+        }
+    }
+
+    private func run(
+        job: CompressionJob,
+        options: CompressionOptions,
+        cancellation: CancellationBox
+    ) async throws -> Int64 {
+        guard let item = await library.fetchItem(identifier: job.assetIdentifier) else {
+            throw CompressionFailure.assetUnavailable
+        }
+
+        let fileExtension = item.kind == .video ? "mov" : options.imageFormat.fileExtension
+        let outputURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("hevc-output-\(UUID().uuidString)")
+            .appendingPathExtension(fileExtension)
+
+        defer {
+            try? FileManager.default.removeItem(at: outputURL)
+        }
+
+        switch item.kind {
+        case .video:
+            guard let source = await library.videoSource(for: item.id) else {
+                throw CompressionFailure.assetUnavailable
+            }
+            defer {
+                if source.isTemporary {
+                    try? FileManager.default.removeItem(at: source.url)
+                }
+            }
+
+            let result = try await VideoCompressor().compress(
+                sourceURL: source.url,
+                outputURL: outputURL,
+                preset: options.preset,
+                cancellation: cancellation,
+                progress: { [continuation, assetIdentifier = item.id] fraction in
+                    continuation.yield(.progress(assetIdentifier: assetIdentifier, fraction: fraction))
+                }
+            )
+
+            _ = try await CompressionVerifier.verifyVideo(at: outputURL, sourceBytes: job.sourceBytes)
+            _ = try await library.saveVideo(
+                at: outputURL,
+                creationDate: item.creationDate,
+                coordinate: item.coordinate,
+                isFavorite: item.isFavorite
+            )
+            await deleteOriginalIfRequested(item: item, options: options)
+            return result.outputByteCount
+
+        case .photo:
+            guard let image = await library.imageData(for: item.id) else {
+                throw CompressionFailure.assetUnavailable
+            }
+
+            let data = image.data
+            let preset = options.preset
+            let format = options.imageFormat
+            let targetURL = outputURL
+
+            let result = try await Task.detached(priority: .userInitiated) {
+                try ImageCompressor().compress(
+                    data: data,
+                    preset: preset,
+                    format: format,
+                    outputURL: targetURL
+                )
+            }.value
+
+            _ = try CompressionVerifier.verifyPhoto(at: outputURL, sourceBytes: job.sourceBytes)
+            _ = try await library.savePhoto(
+                at: outputURL,
+                creationDate: item.creationDate,
+                coordinate: item.coordinate,
+                isFavorite: item.isFavorite
+            )
+            await deleteOriginalIfRequested(item: item, options: options)
+            return result.outputByteCount
+        }
+    }
+
+    private func deleteOriginalIfRequested(item: MediaItem, options: CompressionOptions) async {
+        guard options.replaceOriginals, options.originalsDeletionApproved else { return }
+        do {
+            try await library.deleteAssets(identifiers: [item.id])
+        } catch {
+            Self.logger.error("Original deletion failed: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    private func waitForThermalRecovery() async {
+        let state = ProcessInfo.processInfo.thermalState
+        guard state == .serious || state == .critical else { return }
+
+        continuation.yield(.queuePaused(.thermal))
+        while !stopRequested {
+            let currentState = ProcessInfo.processInfo.thermalState
+            if currentState == .nominal || currentState == .fair { break }
+            try? await Task.sleep(for: .seconds(5))
+        }
+        if !stopRequested {
+            continuation.yield(.queueResumed)
+        }
+    }
+}

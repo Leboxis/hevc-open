@@ -1,0 +1,217 @@
+import SwiftUI
+import UIKit
+
+struct CompressView: View {
+    @Environment(LibraryStore.self) private var store
+    @Environment(\.openURL) private var openURL
+
+    @State private var selectedItem: MediaItem?
+    @State private var showSettings = false
+    @State private var showSort = false
+    @State private var showFilter = false
+    @State private var showDeleteConfirmation = false
+
+    private let columns = [
+        GridItem(.flexible(), spacing: 12),
+        GridItem(.flexible(), spacing: 12)
+    ]
+
+    var body: some View {
+        @Bindable var store = store
+
+        ZStack {
+            Theme.background.ignoresSafeArea()
+
+            ScrollView {
+                VStack(spacing: 20) {
+                    GlassNavHeader(
+                        title: "Compress",
+                        onSort: { showSort = true },
+                        onFilter: { showFilter = true },
+                        onSettings: { showSettings = true }
+                    )
+
+                    HeroSavingsCard(
+                        summary: store.summary,
+                        isRunning: store.isCompressing,
+                        isPaused: isPaused,
+                        action: handlePrimary
+                    )
+                    .padding(.horizontal, 16)
+
+                    if store.authorization == .limited {
+                        limitedBanner
+                            .padding(.horizontal, 16)
+                    }
+
+                    grid
+                }
+                .padding(.bottom, 120)
+            }
+            .refreshable {
+                await store.reload()
+            }
+
+            if store.isLoading {
+                loadingOverlay
+            }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if store.isCompressing, let job = store.currentJob {
+                FloatingProgressBar(
+                    item: store.currentItem,
+                    progress: job.phase.progress,
+                    isPaused: isPaused,
+                    onStop: {
+                        Task { await store.stopCompression() }
+                    }
+                )
+            }
+        }
+        .sheet(item: $selectedItem) { item in
+            VideoDetailsSheet(item: item)
+        }
+        .sheet(isPresented: $showSettings) {
+            SettingsView()
+        }
+        .sheet(isPresented: $store.showSummary) {
+            CompressionSummarySheet(stats: store.stats)
+        }
+        .confirmationDialog("Sort by", isPresented: $showSort) {
+            ForEach(MediaSortOrder.allCases) { order in
+                Button(order.label) {
+                    store.sortOrder = order
+                }
+            }
+        }
+        .confirmationDialog("Filter", isPresented: $showFilter) {
+            ForEach(MediaFilter.allCases) { filter in
+                Button(filter.label) {
+                    store.filter = filter
+                }
+            }
+        }
+        .confirmationDialog(
+            "Delete originals after compression?",
+            isPresented: $showDeleteConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("Compress and delete originals", role: .destructive) {
+                Task { await store.startCompression(deleteOriginalsApproved: true) }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Each compressed copy is verified and saved first. Originals then go to Recently Deleted.")
+        }
+        .task {
+            if store.items.isEmpty, store.authorization.canReadLibrary {
+                await store.reload()
+            }
+        }
+    }
+
+    private var isPaused: Bool {
+        if case .paused = store.queuePhase { return true }
+        return false
+    }
+
+    @ViewBuilder
+    private var grid: some View {
+        if store.visibleItems.isEmpty {
+            emptyState
+                .padding(.horizontal, 16)
+        } else {
+            LazyVGrid(columns: columns, spacing: 12) {
+                ForEach(store.visibleItems) { item in
+                    MediaGridCard(
+                        item: item,
+                        preset: store.preset,
+                        job: store.activeJobs[item.id],
+                        onInfo: { selectedItem = item },
+                        onTap: { selectedItem = item }
+                    )
+                }
+            }
+            .padding(.horizontal, 16)
+        }
+    }
+
+    private var emptyState: some View {
+        VStack(spacing: 14) {
+            Image(systemName: "photo.on.rectangle.angled")
+                .font(.system(size: 28, weight: .light))
+                .foregroundStyle(Theme.secondaryText)
+
+            Text("No media found")
+                .font(.headline)
+                .foregroundStyle(.white)
+
+            Text("Your library is empty, or this filter matches nothing.")
+                .font(.subheadline)
+                .foregroundStyle(Theme.secondaryText)
+                .multilineTextAlignment(.center)
+
+            Button("Reload library") {
+                Task { await store.reload() }
+            }
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(Theme.blue)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(28)
+        .surfaceCard()
+    }
+
+    private var limitedBanner: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "photo.badge.plus")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(Theme.amber)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Limited library access")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.white)
+                Text("Only selected photos and videos are visible.")
+                    .font(.caption)
+                    .foregroundStyle(Theme.secondaryText)
+            }
+
+            Spacer()
+
+            Button("Manage") {
+                if let url = URL(string: UIApplication.openSettingsURLString) {
+                    openURL(url)
+                }
+            }
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(Theme.blue)
+        }
+        .padding(14)
+        .surfaceCard(cornerRadius: 18)
+    }
+
+    private var loadingOverlay: some View {
+        ZStack {
+            Color.black.opacity(0.55).ignoresSafeArea()
+            VStack(spacing: 12) {
+                ProgressView().tint(.white)
+                Text("Reading your library…")
+                    .font(.footnote)
+                    .foregroundStyle(Theme.secondaryText)
+            }
+            .padding(20)
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        }
+    }
+
+    private func handlePrimary() {
+        if store.isCompressing {
+            Task { await store.stopCompression() }
+        } else if store.replaceOriginals {
+            showDeleteConfirmation = true
+        } else {
+            Task { await store.startCompression(deleteOriginalsApproved: false) }
+        }
+    }
+}

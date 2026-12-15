@@ -7,6 +7,7 @@ enum CompressionFailure: Error, Hashable, Sendable {
     case outputMissing
     case outputUnreadable
     case outputNotSmaller
+    case dolbyVision
     case cancelled
     case encodingFailed(String)
 }
@@ -26,6 +27,8 @@ extension CompressionFailure: LocalizedError {
             "The compressed file could not be opened."
         case .outputNotSmaller:
             "The compressed file is not smaller than the original."
+        case .dolbyVision:
+            "Dolby Vision videos are preserved to avoid tone-mapping."
         case .cancelled:
             "Compression was cancelled."
         case .encodingFailed(let reason):
