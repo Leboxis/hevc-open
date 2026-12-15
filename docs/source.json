@@ -15,18 +15,18 @@
       "bundleIdentifier": "com.leboxis.hevcutopen",
       "developerName": "Leboxis",
       "subtitle": "Shrink videos and photos locally",
-      "localizedDescription": "HEVCut Open is an open-source, entirely on-device HEVC and HEIC compressor for iOS. This v0.1.0 build is a Step 1 preview: it scans your library, detects codecs and HDR, and estimates savings. Compression and the full interface follow in the next steps.",
+      "localizedDescription": "HEVCut Open is an open-source, entirely on-device HEVC and HEIC compressor for iOS. It preserves HDR, audio tracks and photo metadata, verifies every output, and never uploads anything.",
       "iconURL": "https://raw.githubusercontent.com/Leboxis/hevc-open/main/docs/icon.png",
       "tintColor": "#0A84FF",
       "category": "utilities",
       "screenshots": [],
       "versions": [
         {
-          "version": "0.1.0",
+          "version": "0.3.0",
           "date": "2026-12-15",
-          "localizedDescription": "Step 1 preview: on-device library scan, codec and HDR detection, real file sizes and savings estimates.",
-          "downloadURL": "https://github.com/Leboxis/hevc-open/releases/download/v0.1.0/HEVCutOpen.ipa",
-          "size": 18293,
+          "localizedDescription": "Full app: HEVC/HEIC compression, HDR and audio passthrough, live quality settings and size estimates, duplicate review.",
+          "downloadURL": "https://github.com/Leboxis/hevc-open/releases/download/v0.3.0/HEVCutOpen.ipa",
+          "size": 447933,
           "minOSVersion": "17.0"
         }
       ],
