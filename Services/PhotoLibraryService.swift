@@ -94,7 +94,7 @@ struct PhotoLibraryService: Sendable {
 
         let kind: MediaKind = asset.mediaType == .video ? .video : .photo
         let resource = originalResource(for: asset)
-        let seconds = asset.duration.seconds
+        let seconds = asset.duration
 
         let creationDate = asset.creationDate
         let assetWidth = asset.pixelWidth
