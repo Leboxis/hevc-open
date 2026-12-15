@@ -26,7 +26,7 @@
           "date": "2026-12-15",
           "localizedDescription": "Step 1 preview: on-device library scan, codec and HDR detection, real file sizes and savings estimates.",
           "downloadURL": "https://github.com/Leboxis/hevc-open/releases/download/v0.1.0/HEVCutOpen.ipa",
-          "size": 0,
+          "size": 18293,
           "minOSVersion": "17.0"
         }
       ],

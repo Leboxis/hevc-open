@@ -49,7 +49,7 @@ The IPA is unsigned on purpose: SideStore and LiveContainer sign it locally.
 https://raw.githubusercontent.com/Leboxis/hevc-open/main/docs/source.json
 ```
 
-After publishing a new IPA, update `versions[0].downloadURL`, `size` (exact byte count) and `date`. The `size` is currently a placeholder until the first release is uploaded.
+After publishing a new IPA, update `versions[0].downloadURL`, `size` (exact byte count) and `date`. The `v0.1.0` release currently serves the Step 1 build.
 
 ## Privacy
 
