@@ -25,7 +25,6 @@ final class ThumbnailLoader {
         let options = PHImageRequestOptions()
         options.isNetworkAccessAllowed = false
         options.deliveryMode = .highQualityFormat
-        options.resizeMode = .aspectFill
 
         let gate = ResumeGate()
         let box = await withCheckedContinuation { (continuation: CheckedContinuation<ImageBox?, Never>) in

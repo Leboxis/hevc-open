@@ -19,7 +19,7 @@ struct VideoDetailsSheet: View {
 
     private var statusText: String {
         guard let job else { return "Ready" }
-        switch job.phase {
+        return switch job.phase {
         case .queued: "Queued"
         case .preparing: "Preparing"
         case .compressing(let progress): "Compressing \(Int(progress * 100))%"
@@ -33,7 +33,7 @@ struct VideoDetailsSheet: View {
 
     private var statusColor: Color {
         guard let job else { return .white }
-        switch job.phase {
+        return switch job.phase {
         case .completed: Theme.green
         case .failed: Theme.red
         case .cancelled: Theme.secondaryText

@@ -55,7 +55,7 @@ struct VideoCompressor: Sendable {
 
         let asset = AVURLAsset(url: sourceURL)
         guard let videoTrack = asset.tracks(withMediaType: .video).first,
-              let formatDescription = videoTrack.formatDescriptions.first else {
+              let formatDescription = videoTrack.formatDescriptions.first as? CMFormatDescription else {
             throw CompressionFailure.sourceUnreadable
         }
 
@@ -253,7 +253,7 @@ struct VideoCompressor: Sendable {
         var pipelines: [AudioPipeline] = []
 
         for track in asset.tracks(withMediaType: .audio) {
-            let hint = track.formatDescriptions.first
+            let hint = track.formatDescriptions.first as? CMFormatDescription
             let passthroughInput = AVAssetWriterInput(
                 mediaType: .audio,
                 outputSettings: nil,

@@ -117,7 +117,8 @@ extension PhotoLibraryService {
         try await PHPhotoLibrary.shared().performChanges {
             let fetchResult = PHAsset.fetchAssets(withLocalIdentifiers: identifiers, options: nil)
             fetchResult.enumerateObjects { asset, _, _ in
-                PHAssetChangeRequest(for: asset)?.isFavorite = isFavorite
+                let request = PHAssetChangeRequest(for: asset)
+                request.isFavorite = isFavorite
             }
         }
     }
