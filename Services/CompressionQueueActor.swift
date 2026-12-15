@@ -47,7 +47,7 @@ actor CompressionQueueActor {
                 ).estimatedBytes
             )
         }
-        itemCache = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
+        itemCache = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         lastOptions = options
         stats = CompressionStats()
         stats.start()

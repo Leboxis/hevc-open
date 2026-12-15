@@ -115,7 +115,7 @@ struct PhotoLibraryService: Sendable {
         let originalFilename = resource?.originalFilename
         let byteCount = fileSize(of: resource)
 
-        let video = kind == .video ? await videoDescriptor(for: identifier) : nil
+        let video = kind == .video && !inCloud ? await videoDescriptor(for: identifier) : nil
 
         return MediaItem(
             id: identifier,
