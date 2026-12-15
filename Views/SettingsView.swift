@@ -111,7 +111,7 @@ struct SettingsView: View {
                         }
                     }
                     settingsSection("About") {
-                        StatRow(title: "Version", value: "0.3.0")
+                        StatRow(title: "Version", value: "0.3.1")
                         Divider().overlay(Theme.stroke)
                         StatRow(title: "Engine", value: "HEVC · HEIC · Vision")
                     }

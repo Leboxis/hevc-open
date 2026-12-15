@@ -233,13 +233,20 @@ struct CompressView: View {
             Color.black.opacity(0.55).ignoresSafeArea()
             VStack(spacing: 12) {
                 ProgressView().tint(.white)
-                Text("Reading your library…")
+                Text(loadingLabel)
                     .font(.footnote)
                     .foregroundStyle(Theme.secondaryText)
             }
             .padding(20)
             .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         }
+    }
+
+    private var loadingLabel: String {
+        if store.scanTotal > 0 {
+            return "Reading your library… \(store.loadedCount)/\(store.scanTotal)"
+        }
+        return "Reading your library…"
     }
 
     private func handlePrimary() {

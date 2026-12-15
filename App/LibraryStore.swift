@@ -31,6 +31,8 @@ final class LibraryStore {
     var sortOrder: MediaSortOrder = .newest
     var filter: MediaFilter = .all
     var isLoading = false
+    var loadedCount = 0
+    var scanTotal = 0
     var errorMessage: String?
 
     var activeJobs: [String: CompressionJob] = [:]
@@ -139,8 +141,9 @@ final class LibraryStore {
     }
 
     func bootstrap() async {
+        guard !isLoading else { return }
         authorization = library.authorizationStatus()
-        if authorization.canReadLibrary {
+        if authorization.canReadLibrary, items.isEmpty {
             await reload()
         }
     }
@@ -153,9 +156,20 @@ final class LibraryStore {
     }
 
     func reload() async {
-        guard authorization.canReadLibrary else { return }
+        guard authorization.canReadLibrary, !isLoading else { return }
         isLoading = true
-        let fetched = await library.fetchItems()
+        loadedCount = 0
+        scanTotal = 0
+
+        let fetched = await library.fetchItems { [weak self] loaded, total in
+            let step = max(1, total / 100)
+            guard loaded == total || loaded % step == 0 else { return }
+            Task { @MainActor in
+                self?.loadedCount = loaded
+                self?.scanTotal = total
+            }
+        }
+
         items = fetched
         isLoading = false
     }

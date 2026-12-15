@@ -21,11 +21,12 @@ struct PhotoLibraryService: Sendable {
         return PhotoAuthorization(status)
     }
 
-    func fetchItems() async -> [MediaItem] {
+    func fetchItems(progress: (@Sendable (Int, Int) -> Void)? = nil) async -> [MediaItem] {
         guard authorizationStatus().canReadLibrary else { return [] }
 
         let identifiers = Self.assetIdentifiers()
-        let items = await Self.resolve(identifiers)
+        Self.logger.debug("Found \(identifiers.count, privacy: .public) assets")
+        let items = await Self.resolve(identifiers, progress: progress)
         Self.logger.debug("Resolved \(items.count, privacy: .public) library items")
 
         return items.sorted { lhs, rhs in
@@ -57,11 +58,15 @@ struct PhotoLibraryService: Sendable {
         return identifiers
     }
 
-    private static func resolve(_ identifiers: [String]) async -> [MediaItem] {
+    private static func resolve(
+        _ identifiers: [String],
+        progress: (@Sendable (Int, Int) -> Void)? = nil
+    ) async -> [MediaItem] {
         guard !identifiers.isEmpty else { return [] }
 
         var items: [MediaItem] = []
         items.reserveCapacity(identifiers.count)
+        var processed = 0
 
         await withTaskGroup(of: MediaItem?.self) { group in
             var nextIndex = 0
@@ -74,9 +79,11 @@ struct PhotoLibraryService: Sendable {
             }
 
             for await item in group {
+                processed += 1
                 if let item {
                     items.append(item)
                 }
+                progress?(processed, identifiers.count)
                 if nextIndex < identifiers.count {
                     let identifier = identifiers[nextIndex]
                     nextIndex += 1
@@ -163,6 +170,12 @@ struct PhotoLibraryService: Sendable {
     }
 
     private static func videoDescriptor(for identifier: String) async -> VideoDescriptor? {
+        await withTimeout(seconds: 4) {
+            await loadVideoDescriptor(for: identifier)
+        }
+    }
+
+    private static func loadVideoDescriptor(for identifier: String) async -> VideoDescriptor? {
         let fetchResult = PHAsset.fetchAssets(withLocalIdentifiers: [identifier], options: nil)
         guard let asset = fetchResult.firstObject,
               let avAsset = await requestAVAsset(for: asset) else {
@@ -201,12 +214,43 @@ struct PhotoLibraryService: Sendable {
         options.isNetworkAccessAllowed = false
         options.deliveryMode = .automatic
 
+        let gate = ResumeGate()
         let box: AVAssetBox? = await withCheckedContinuation { continuation in
             PHImageManager.default().requestAVAsset(forVideo: asset, options: options) { avAsset, _, _ in
+                guard gate.claim() else { return }
                 continuation.resume(returning: avAsset.map { AVAssetBox(asset: $0) })
+            }
+
+            Task {
+                try? await Task.sleep(for: .milliseconds(2_500))
+                if gate.claim() {
+                    continuation.resume(returning: nil)
+                }
             }
         }
         return box?.asset
+    }
+
+    private static func withTimeout<T: Sendable>(
+        seconds: Double,
+        operation: @escaping @Sendable () async -> T?
+    ) async -> T? {
+        let gate = ResumeGate()
+        return await withCheckedContinuation { (continuation: CheckedContinuation<T?, Never>) in
+            Task {
+                let value = await operation()
+                if gate.claim() {
+                    continuation.resume(returning: value)
+                }
+            }
+
+            Task {
+                try? await Task.sleep(for: .milliseconds(Int(seconds * 1_000)))
+                if gate.claim() {
+                    continuation.resume(returning: nil)
+                }
+            }
+        }
     }
 
     private static func hdrFormat(
