@@ -6,6 +6,11 @@ struct SettingsView: View {
 
     @State private var showDuplicates = false
 
+    private var previewVideoEstimate: CompressionEstimate? {
+        guard let video = store.previewVideo else { return nil }
+        return store.estimate(for: video)
+    }
+
     var body: some View {
         @Bindable var store = store
 
@@ -15,27 +20,11 @@ struct SettingsView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
                     header
-
-                    settingsSection("Compression preset") {
-                        ForEach(CompressionPreset.all) { preset in
-                            Button {
-                                store.preset = preset
-                            } label: {
-                                presetRow(preset)
-                            }
-                            .buttonStyle(.plain)
-
-                            if preset.id != CompressionPreset.all.last?.id {
-                                Divider().overlay(Theme.stroke)
-                            }
-                        }
-                    }
-
+                    compressionPreview
                     settingsSection("Output") {
                         formatRow(.heic)
                         Divider().overlay(Theme.stroke)
                         formatRow(.avif)
-
                         Divider().overlay(Theme.stroke)
 
                         Toggle(isOn: $store.replaceOriginals) {
@@ -50,8 +39,20 @@ struct SettingsView: View {
                         }
                         .tint(Theme.blue)
                         .padding(.vertical, 10)
-                    }
 
+                        Divider().overlay(Theme.stroke)
+
+                        HStack {
+                            Text("Image quality")
+                                .font(.subheadline)
+                                .foregroundStyle(Theme.secondaryText)
+                            Spacer()
+                            Text("\(Int(CompressionPreset.imageCompressionQuality(for: store.quality) * 100))%")
+                                .font(.caption.monospacedDigit().weight(.semibold))
+                                .foregroundStyle(.white)
+                        }
+                        .padding(.vertical, 10)
+                    }
                     settingsSection("Tools") {
                         Button {
                             showDuplicates = true
@@ -79,11 +80,18 @@ struct SettingsView: View {
                         }
                         .buttonStyle(.plain)
                     }
-
                     settingsSection("Privacy") {
-                        infoRow(icon: "lock.shield", title: "100% on-device", subtitle: "No account, no analytics, no upload.")
+                        infoRow(
+                            icon: "lock.shield",
+                            title: "100% on-device",
+                            subtitle: "No account, no analytics, no upload."
+                        )
                         Divider().overlay(Theme.stroke)
-                        infoRow(icon: "photo", title: "Photo library", subtitle: "Read-write access is used to save verified copies.")
+                        infoRow(
+                            icon: "photo",
+                            title: "Photo library",
+                            subtitle: "Read-write access saves verified copies only."
+                        )
                         Divider().overlay(Theme.stroke)
                         Link(destination: URL(string: "https://github.com/Leboxis/hevc-open")!) {
                             HStack(spacing: 12) {
@@ -102,11 +110,10 @@ struct SettingsView: View {
                             .padding(.vertical, 13)
                         }
                     }
-
                     settingsSection("About") {
-                        StatRow(title: "Version", value: "0.2.0")
+                        StatRow(title: "Version", value: "0.3.0")
                         Divider().overlay(Theme.stroke)
-                        StatRow(title: "Build", value: "Step 2–4")
+                        StatRow(title: "Engine", value: "HEVC · HEIC · Vision")
                     }
 
                     Text("HEVCut Open is an independent open-source project, not affiliated with HEVCut.")
@@ -126,17 +133,150 @@ struct SettingsView: View {
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 14) {
             HStack {
                 CircleIconButton(systemName: "xmark") {
                     dismiss()
                 }
                 Spacer()
             }
+
             Text("Settings")
                 .font(.system(size: 34, weight: .bold))
                 .foregroundStyle(.white)
+
+            Text("Compression, output and privacy.")
+                .font(.subheadline)
+                .foregroundStyle(Theme.secondaryText)
         }
+    }
+
+    private var compressionPreview: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack {
+                SectionLabel(title: "Compression")
+                Spacer()
+                Text("\(Int(store.quality * 100))%")
+                    .font(.caption.monospacedDigit().weight(.semibold))
+                    .foregroundStyle(Theme.secondaryText)
+            }
+
+            if let video = store.previewVideo, let estimate = previewVideoEstimate {
+                HStack(spacing: 12) {
+                    MediaThumbnail(identifier: video.id, targetSize: CGSize(width: 220, height: 220))
+                        .frame(width: 76, height: 76)
+                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(video.originalFilename ?? "Video")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+
+                        Text(video.detailSubtitle)
+                            .font(.caption)
+                            .foregroundStyle(Theme.secondaryText)
+
+                        Text("\(video.byteCountLabel) → \(estimate.estimatedSizeLabel)")
+                            .font(.footnote.monospacedDigit())
+                            .foregroundStyle(.white)
+                            .contentTransition(.numericText())
+                    }
+
+                    Spacer(minLength: 6)
+
+                    Text(estimate.savingsLabel)
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 6)
+                        .background(Theme.blue, in: Capsule())
+                }
+                .animation(.snappy, value: store.quality)
+
+                Text("Largest video in your library · the estimate follows the quality slider.")
+                    .font(.caption2)
+                    .foregroundStyle(Theme.tertiaryText)
+            } else {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("No video in your library yet.")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.white)
+                    Text("The live size estimate appears here as soon as a video is available.")
+                        .font(.caption)
+                        .foregroundStyle(Theme.secondaryText)
+                }
+            }
+
+            VStack(spacing: 8) {
+                QualitySlider(
+                    value: Binding(
+                        get: { store.quality },
+                        set: { store.setQuality($0) }
+                    )
+                )
+
+                HStack {
+                    Text("Smaller")
+                    Spacer()
+                    Text("Sharper")
+                }
+                .font(.caption2)
+                .foregroundStyle(Theme.tertiaryText)
+            }
+
+            presetChips
+
+            HStack(spacing: 6) {
+                featurePill("HEVC")
+                featurePill("10-bit HDR")
+                featurePill("Audio passthrough")
+            }
+        }
+        .padding(18)
+        .surfaceCard()
+    }
+
+    private var presetChips: some View {
+        HStack(spacing: 6) {
+            ForEach(CompressionPreset.all) { preset in
+                Button {
+                    store.selectPreset(preset)
+                } label: {
+                    Text(preset.shortName)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(store.preset.id == preset.id ? .white : Theme.secondaryText)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 7)
+                        .background(
+                            store.preset.id == preset.id ? Theme.blue : Color.white.opacity(0.07),
+                            in: Capsule()
+                        )
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(preset.name)
+            }
+
+            if store.isCustomQuality {
+                Text("Custom")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(Theme.amber)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 6)
+                    .background(Theme.amber.opacity(0.12), in: Capsule())
+            }
+
+            Spacer(minLength: 0)
+        }
+    }
+
+    private func featurePill(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 9, weight: .semibold))
+            .foregroundStyle(Theme.secondaryText)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .background(Color.white.opacity(0.05), in: Capsule())
     }
 
     @ViewBuilder
@@ -153,27 +293,6 @@ struct SettingsView: View {
             .padding(.vertical, 4)
             .surfaceCard(cornerRadius: 20)
         }
-    }
-
-    private func presetRow(_ preset: CompressionPreset) -> some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(preset.name)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.white)
-                Text(preset.summary)
-                    .font(.caption)
-                    .foregroundStyle(Theme.secondaryText)
-            }
-            Spacer()
-            if store.preset.id == preset.id {
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(Theme.blue)
-            }
-        }
-        .padding(.vertical, 12)
-        .contentShape(Rectangle())
     }
 
     private func formatRow(_ format: ImageFormat) -> some View {

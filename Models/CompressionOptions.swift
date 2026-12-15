@@ -37,17 +37,27 @@ enum ImageFormat: String, Codable, CaseIterable, Identifiable, Sendable {
 
 struct CompressionOptions: Sendable, Equatable {
     var preset: CompressionPreset
+    var videoQuality: Double
+    var imageQuality: Double
     var replaceOriginals: Bool
     var originalsDeletionApproved: Bool
     var imageFormat: ImageFormat
 
     init(
         preset: CompressionPreset = .defaultPreset,
+        videoQuality: Double? = nil,
+        imageQuality: Double? = nil,
         replaceOriginals: Bool = false,
         originalsDeletionApproved: Bool = false,
         imageFormat: ImageFormat = .heic
     ) {
+        let resolvedVideoQuality = min(max(videoQuality ?? preset.defaultQuality, 0.35), 0.9)
         self.preset = preset
+        self.videoQuality = resolvedVideoQuality
+        self.imageQuality = min(
+            max(imageQuality ?? CompressionPreset.imageCompressionQuality(for: resolvedVideoQuality), 0.3),
+            0.92
+        )
         self.replaceOriginals = replaceOriginals
         self.originalsDeletionApproved = originalsDeletionApproved
         self.imageFormat = imageFormat

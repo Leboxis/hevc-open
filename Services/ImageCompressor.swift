@@ -55,8 +55,8 @@ struct AVIFEncoder: ImageEncoding {
 struct ImageCompressor: Sendable {
     func compress(
         data: Data,
-        preset: CompressionPreset,
         format: ImageFormat,
+        quality: Double,
         outputURL: URL
     ) throws -> ImageCompressionResult {
         try? FileManager.default.removeItem(at: outputURL)
@@ -66,7 +66,7 @@ struct ImageCompressor: Sendable {
         case .avif: AVIFEncoder()
         }
 
-        try encoder.encode(source: data, quality: preset.imageQuality, to: outputURL)
+        try encoder.encode(source: data, quality: quality, to: outputURL)
 
         guard let source = CGImageSourceCreateWithURL(outputURL as CFURL, nil),
               CGImageSourceGetCount(source) > 0 else {

@@ -2,14 +2,10 @@ import SwiftUI
 
 struct MediaGridCard: View {
     let item: MediaItem
-    let preset: CompressionPreset
+    let estimate: CompressionEstimate
     let job: CompressionJob?
     let onInfo: () -> Void
     let onTap: () -> Void
-
-    private var estimate: CompressionEstimate {
-        item.estimatedSavings(using: preset)
-    }
 
     private var compressionProgress: Double? {
         guard let job else { return nil }

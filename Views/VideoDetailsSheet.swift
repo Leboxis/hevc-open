@@ -10,7 +10,7 @@ struct VideoDetailsSheet: View {
     @State private var showDeleteConfirmation = false
 
     private var estimate: CompressionEstimate {
-        item.estimatedSavings(using: store.preset)
+        store.estimate(for: item)
     }
 
     private var job: CompressionJob? {
@@ -66,6 +66,48 @@ struct VideoDetailsSheet: View {
                     Text(item.detailSubtitle)
                         .font(.subheadline)
                         .foregroundStyle(Theme.secondaryText)
+                }
+
+                section("Compression") {
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack {
+                            Text("Quality")
+                                .font(.subheadline)
+                                .foregroundStyle(Theme.secondaryText)
+                            Spacer()
+                            Text("\(Int(store.quality * 100))%")
+                                .font(.caption.monospacedDigit().weight(.semibold))
+                                .foregroundStyle(.white)
+                        }
+
+                        QualitySlider(
+                            value: Binding(
+                                get: { store.quality },
+                                set: { store.setQuality($0) }
+                            )
+                        )
+
+                        HStack {
+                            Text("Smaller")
+                            Spacer()
+                            Text("Sharper")
+                        }
+                        .font(.caption2)
+                        .foregroundStyle(Theme.tertiaryText)
+
+                        divider
+
+                        StatRow(
+                            title: "Estimated size",
+                            value: estimate.estimatedSizeLabel,
+                            valueColor: Theme.blue
+                        )
+                        StatRow(
+                            title: "Savings",
+                            value: estimate.savingsLabel,
+                            valueColor: Theme.green
+                        )
+                    }
                 }
 
                 section("Status & Processing") {

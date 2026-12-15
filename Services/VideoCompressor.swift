@@ -18,7 +18,7 @@ struct VideoCompressor: Sendable {
     func compress(
         sourceURL: URL,
         outputURL: URL,
-        preset: CompressionPreset,
+        quality: Double,
         cancellation: CancellationBox,
         progress: @escaping @Sendable (Double) -> Void
     ) async throws -> VideoCompressionResult {
@@ -28,7 +28,7 @@ struct VideoCompressor: Sendable {
                     let result = try Self.run(
                         sourceURL: sourceURL,
                         outputURL: outputURL,
-                        preset: preset,
+                        quality: quality,
                         cancellation: cancellation,
                         progress: progress
                     )
@@ -46,7 +46,7 @@ struct VideoCompressor: Sendable {
     private static func run(
         sourceURL: URL,
         outputURL: URL,
-        preset: CompressionPreset,
+        quality: Double,
         cancellation: CancellationBox,
         progress: @escaping @Sendable (Double) -> Void
     ) throws -> VideoCompressionResult {
@@ -86,7 +86,7 @@ struct VideoCompressor: Sendable {
         let nominalFrameRate = Double(videoTrack.nominalFrameRate)
         let frameRate = nominalFrameRate > 0 ? min(max(nominalFrameRate, 24), 60) : 30
         let sourceBitrate = Double(videoTrack.estimatedDataRate)
-        let desiredBitrate = preset.videoBitsPerPixelPerFrame
+        let desiredBitrate = CompressionPreset.videoBitsPerPixel(for: quality)
             * Double(width * height)
             * frameRate
             * (isHDR ? 1.25 : 1)

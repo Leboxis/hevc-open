@@ -179,7 +179,11 @@ struct MediaItem: Identifiable, Hashable, Sendable {
         }
     }
 
-    func estimatedSavings(using preset: CompressionPreset) -> CompressionEstimate {
-        preset.estimate(for: self)
+    func estimatedSavings(
+        using preset: CompressionPreset,
+        videoQuality: Double? = nil,
+        imageQuality: Double? = nil
+    ) -> CompressionEstimate {
+        preset.estimate(for: self, videoQuality: videoQuality, imageQuality: imageQuality)
     }
 }

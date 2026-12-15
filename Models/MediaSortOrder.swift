@@ -26,17 +26,30 @@ enum MediaSortOrder: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    func sorted(_ items: [MediaItem], preset: CompressionPreset) -> [MediaItem] {
+    func sorted(
+        _ items: [MediaItem],
+        preset: CompressionPreset,
+        videoQuality: Double? = nil,
+        imageQuality: Double? = nil
+    ) -> [MediaItem] {
         switch self {
         case .newest:
-            items.sorted { ($0.creationDate ?? .distantPast) > ($1.creationDate ?? .distantPast) }
+            return items.sorted { ($0.creationDate ?? .distantPast) > ($1.creationDate ?? .distantPast) }
         case .oldest:
-            items.sorted { ($0.creationDate ?? .distantPast) < ($1.creationDate ?? .distantPast) }
+            return items.sorted { ($0.creationDate ?? .distantPast) < ($1.creationDate ?? .distantPast) }
         case .largest:
-            items.sorted { $0.byteCount > $1.byteCount }
+            return items.sorted { $0.byteCount > $1.byteCount }
         case .biggestSavings:
-            items.sorted {
-                $0.estimatedSavings(using: preset).savingsBytes > $1.estimatedSavings(using: preset).savingsBytes
+            return items.sorted {
+                $0.estimatedSavings(
+                    using: preset,
+                    videoQuality: videoQuality,
+                    imageQuality: imageQuality
+                ).savingsBytes > $1.estimatedSavings(
+                    using: preset,
+                    videoQuality: videoQuality,
+                    imageQuality: imageQuality
+                ).savingsBytes
             }
         }
     }

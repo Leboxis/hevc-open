@@ -8,6 +8,7 @@ import SwiftUI
 final class LibraryStore {
     private enum Keys {
         static let preset = "hevc.presetID"
+        static let quality = "hevc.quality"
         static let replaceOriginals = "hevc.replaceOriginals"
         static let imageFormat = "hevc.imageFormat"
     }
@@ -16,6 +17,9 @@ final class LibraryStore {
     var items: [MediaItem] = []
     var preset: CompressionPreset {
         didSet { UserDefaults.standard.set(preset.id, forKey: Keys.preset) }
+    }
+    var quality: Double {
+        didSet { UserDefaults.standard.set(quality, forKey: Keys.quality) }
     }
     var replaceOriginals: Bool {
         didSet { UserDefaults.standard.set(replaceOriginals, forKey: Keys.replaceOriginals) }
@@ -49,7 +53,11 @@ final class LibraryStore {
 
     init() {
         let savedPreset = UserDefaults.standard.string(forKey: Keys.preset) ?? ""
-        preset = CompressionPreset.preset(id: savedPreset) ?? .defaultPreset
+        let initialPreset = CompressionPreset.preset(id: savedPreset) ?? .defaultPreset
+        let savedQuality = UserDefaults.standard.object(forKey: Keys.quality) as? Double
+
+        preset = initialPreset
+        quality = min(max(savedQuality ?? initialPreset.defaultQuality, 0.35), 0.9)
         replaceOriginals = UserDefaults.standard.bool(forKey: Keys.replaceOriginals)
         let savedFormat = ImageFormat(rawValue: UserDefaults.standard.string(forKey: Keys.imageFormat) ?? "heic") ?? .heic
         imageFormat = savedFormat.isAvailable ? savedFormat : .heic
@@ -59,13 +67,55 @@ final class LibraryStore {
         }
     }
 
+    var imageQuality: Double {
+        CompressionPreset.imageCompressionQuality(for: quality)
+    }
+
+    var isCustomQuality: Bool {
+        abs(quality - preset.defaultQuality) > 0.02
+    }
+
     var summary: LibrarySummary {
-        LibrarySummary(items: items, preset: preset)
+        LibrarySummary(
+            items: items,
+            preset: preset,
+            videoQuality: quality,
+            imageQuality: imageQuality
+        )
     }
 
     var visibleItems: [MediaItem] {
         let filtered = items.filter { filter.matches($0) }
-        return sortOrder.sorted(filtered, preset: preset)
+        return sortOrder.sorted(
+            filtered,
+            preset: preset,
+            videoQuality: quality,
+            imageQuality: imageQuality
+        )
+    }
+
+    var previewVideo: MediaItem? {
+        items.filter(\.isVideo).max { $0.byteCount < $1.byteCount }
+    }
+
+    func estimate(for item: MediaItem) -> CompressionEstimate {
+        item.estimatedSavings(
+            using: preset,
+            videoQuality: quality,
+            imageQuality: imageQuality
+        )
+    }
+
+    func selectPreset(_ newPreset: CompressionPreset) {
+        preset = newPreset
+        quality = newPreset.defaultQuality
+    }
+
+    func setQuality(_ newValue: Double) {
+        let stepped = (newValue / 0.05).rounded() * 0.05
+        let clamped = min(max(stepped, 0.35), 0.9)
+        quality = clamped
+        preset = CompressionPreset.closest(to: clamped)
     }
 
     var isCompressing: Bool {
@@ -119,6 +169,8 @@ final class LibraryStore {
 
         let options = CompressionOptions(
             preset: preset,
+            videoQuality: quality,
+            imageQuality: imageQuality,
             replaceOriginals: replaceOriginals,
             originalsDeletionApproved: replaceOriginals && deleteOriginalsApproved,
             imageFormat: imageFormat

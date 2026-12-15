@@ -50,7 +50,12 @@ struct LibrarySummary: Sendable, Equatable {
     let totalBytes: Int64
     let potentialSavingsBytes: Int64
 
-    init(items: [MediaItem], preset: CompressionPreset) {
+    init(
+        items: [MediaItem],
+        preset: CompressionPreset,
+        videoQuality: Double? = nil,
+        imageQuality: Double? = nil
+    ) {
         var videos = 0
         var photos = 0
         var total: Int64 = 0
@@ -62,7 +67,11 @@ struct LibrarySummary: Sendable, Equatable {
             case .photo: photos += 1
             }
             total += item.byteCount
-            savings += item.estimatedSavings(using: preset).savingsBytes
+            savings += item.estimatedSavings(
+                using: preset,
+                videoQuality: videoQuality,
+                imageQuality: imageQuality
+            ).savingsBytes
         }
 
         itemCount = items.count

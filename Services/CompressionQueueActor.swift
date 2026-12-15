@@ -39,7 +39,11 @@ actor CompressionQueueActor {
                 kind: item.kind,
                 presetID: options.preset.id,
                 sourceBytes: item.byteCount,
-                estimatedBytes: item.estimatedSavings(using: options.preset).estimatedBytes
+                estimatedBytes: item.estimatedSavings(
+                    using: options.preset,
+                    videoQuality: options.videoQuality,
+                    imageQuality: options.imageQuality
+                ).estimatedBytes
             )
         }
         lastOptions = options
@@ -147,7 +151,7 @@ actor CompressionQueueActor {
             let result = try await VideoCompressor().compress(
                 sourceURL: source.url,
                 outputURL: outputURL,
-                preset: options.preset,
+                quality: options.videoQuality,
                 cancellation: cancellation,
                 progress: { [continuation, assetIdentifier = item.id] fraction in
                     continuation.yield(.progress(assetIdentifier: assetIdentifier, fraction: fraction))
@@ -170,15 +174,15 @@ actor CompressionQueueActor {
             }
 
             let data = image.data
-            let preset = options.preset
             let format = options.imageFormat
+            let quality = options.imageQuality
             let targetURL = outputURL
 
             let result = try await Task.detached(priority: .userInitiated) {
                 try ImageCompressor().compress(
                     data: data,
-                    preset: preset,
                     format: format,
+                    quality: quality,
                     outputURL: targetURL
                 )
             }.value

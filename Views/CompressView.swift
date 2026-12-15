@@ -132,7 +132,7 @@ struct CompressView: View {
                 ForEach(store.visibleItems) { item in
                     MediaGridCard(
                         item: item,
-                        preset: store.preset,
+                        estimate: store.estimate(for: item),
                         job: store.activeJobs[item.id],
                         onInfo: { selectedItem = item },
                         onTap: { selectedItem = item }
