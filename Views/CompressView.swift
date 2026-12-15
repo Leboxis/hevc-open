@@ -33,7 +33,7 @@ struct CompressView: View {
                     )
 
                     HeroSavingsCard(
-                        summary: store.summary,
+                        summary: store.visibleSummary,
                         isRunning: store.isCompressing,
                         isPaused: isPaused,
                         action: handlePrimary

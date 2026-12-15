@@ -96,6 +96,15 @@ final class LibraryStore {
         )
     }
 
+    var visibleSummary: LibrarySummary {
+        LibrarySummary(
+            items: visibleItems,
+            preset: preset,
+            videoQuality: quality,
+            imageQuality: imageQuality
+        )
+    }
+
     var previewVideo: MediaItem? {
         items.filter(\.isVideo).max { $0.byteCount < $1.byteCount }
     }
@@ -175,9 +184,17 @@ final class LibraryStore {
     }
 
     func startCompression(deleteOriginalsApproved: Bool, items selectedItems: [MediaItem]? = nil) async {
-        let candidates = (selectedItems ?? visibleItems).filter { $0.byteCount > 0 }
+        let base = selectedItems ?? visibleItems
+        let candidates = base.filter { item in
+            guard item.byteCount > 0 else { return false }
+            if selectedItems != nil { return true }
+            return estimate(for: item).savingsBytes > 0
+        }
+
         guard !candidates.isEmpty else {
-            errorMessage = "There is nothing to compress here."
+            errorMessage = selectedItems == nil
+                ? "There is nothing left to compress with these settings."
+                : "There is nothing to compress here."
             return
         }
 
@@ -273,9 +290,12 @@ final class LibraryStore {
     }
 
     func toggleFavorite(_ item: MediaItem) async {
+        guard let index = items.firstIndex(where: { $0.id == item.id }) else { return }
+        let newValue = !items[index].isFavorite
+
         do {
-            try await library.setFavorite(identifiers: [item.id], isFavorite: !item.isFavorite)
-            await reload()
+            try await library.setFavorite(identifiers: [item.id], isFavorite: newValue)
+            items[index] = items[index].settingFavorite(newValue)
         } catch {
             errorMessage = error.localizedDescription
         }

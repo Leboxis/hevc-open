@@ -37,6 +37,13 @@ final class ThumbnailLoader {
                 guard gate.claim() else { return }
                 continuation.resume(returning: image.map(ImageBox.init))
             }
+
+            Task {
+                try? await Task.sleep(for: .milliseconds(3_000))
+                if gate.claim() {
+                    continuation.resume(returning: nil)
+                }
+            }
         }
 
         guard let image = box?.image else { return nil }

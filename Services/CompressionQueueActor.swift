@@ -158,7 +158,16 @@ actor CompressionQueueActor {
                 }
             )
 
-            _ = try await CompressionVerifier.verifyVideo(at: outputURL, sourceBytes: job.sourceBytes)
+            if cancellation.isCancelled { throw CompressionFailure.cancelled }
+
+            _ = try await CompressionVerifier.verifyVideo(
+                at: outputURL,
+                sourceBytes: job.sourceBytes,
+                expectsAudio: item.hasAudio
+            )
+
+            if cancellation.isCancelled { throw CompressionFailure.cancelled }
+
             _ = try await library.saveVideo(
                 at: outputURL,
                 creationDate: item.creationDate,
@@ -187,7 +196,12 @@ actor CompressionQueueActor {
                 )
             }.value
 
+            if cancellation.isCancelled { throw CompressionFailure.cancelled }
+
             _ = try CompressionVerifier.verifyPhoto(at: outputURL, sourceBytes: job.sourceBytes)
+
+            if cancellation.isCancelled { throw CompressionFailure.cancelled }
+
             _ = try await library.savePhoto(
                 at: outputURL,
                 creationDate: item.creationDate,

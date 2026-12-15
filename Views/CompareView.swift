@@ -10,6 +10,7 @@ struct CompareView: View {
     @State private var dragOffset: CGSize = .zero
     @State private var favoriteOverrides: [String: Bool] = [:]
     @State private var showTrashConfirmation = false
+    @State private var isDeciding = false
 
     private var items: [MediaItem] { group.items }
     private var currentItem: MediaItem? { items.indices.contains(index) ? items[index] : nil }
@@ -84,6 +85,7 @@ struct CompareView: View {
                 .padding(.bottom, 14)
 
             controls
+                .disabled(isDeciding)
                 .padding(.bottom, 18)
         }
     }
@@ -133,6 +135,7 @@ struct CompareView: View {
                         .shadow(color: .black.opacity(0.45), radius: 14, y: 6)
                 }
                 .buttonStyle(.plain)
+                .disabled(isDeciding)
                 .offset(x: -92, y: 18)
             }
         }
@@ -202,9 +205,11 @@ struct CompareView: View {
     private var dragGesture: some Gesture {
         DragGesture()
             .onChanged { value in
+                guard !isDeciding else { return }
                 dragOffset = value.translation
             }
             .onEnded { value in
+                guard !isDeciding else { return }
                 if value.translation.width < -110 {
                     decide(delete: true)
                 } else if value.translation.width > 110 {
@@ -296,7 +301,8 @@ struct CompareView: View {
     }
 
     private func decide(delete: Bool) {
-        guard let currentItem else { return }
+        guard !isDeciding, let currentItem else { return }
+        isDeciding = true
 
         if delete {
             store.selectedDuplicateIDs.insert(currentItem.id)
@@ -314,11 +320,12 @@ struct CompareView: View {
                 index += 1
                 dragOffset = .zero
             }
+            isDeciding = false
         }
     }
 
     private func undo() {
-        guard index > 0 else { return }
+        guard !isDeciding, index > 0 else { return }
         withAnimation(.spring(response: 0.32, dampingFraction: 0.85)) {
             index -= 1
             dragOffset = .zero

@@ -3,7 +3,11 @@ import Foundation
 import ImageIO
 
 struct CompressionVerifier: Sendable {
-    static func verifyVideo(at url: URL, sourceBytes: Int64) async throws -> Int64 {
+    static func verifyVideo(
+        at url: URL,
+        sourceBytes: Int64,
+        expectsAudio: Bool = false
+    ) async throws -> Int64 {
         let size = try fileSize(at: url)
         guard size > 0 else { throw CompressionFailure.outputMissing }
         guard size < sourceBytes else { throw CompressionFailure.outputNotSmaller }
@@ -14,6 +18,13 @@ struct CompressionVerifier: Sendable {
 
         let videoTracks = (try? await asset.loadTracks(withMediaType: .video)) ?? []
         guard !videoTracks.isEmpty else { throw CompressionFailure.outputUnreadable }
+
+        if expectsAudio {
+            let audioTracks = (try? await asset.loadTracks(withMediaType: .audio)) ?? []
+            guard !audioTracks.isEmpty else {
+                throw CompressionFailure.encodingFailed("The audio track was lost during encoding.")
+            }
+        }
 
         let duration = (try? await asset.load(.duration))?.seconds ?? 0
         guard duration.isFinite, duration > 0 else { throw CompressionFailure.outputUnreadable }

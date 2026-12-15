@@ -186,4 +186,25 @@ struct MediaItem: Identifiable, Hashable, Sendable {
     ) -> CompressionEstimate {
         preset.estimate(for: self, videoQuality: videoQuality, imageQuality: imageQuality)
     }
+
+    func settingFavorite(_ value: Bool) -> MediaItem {
+        MediaItem(
+            id: id,
+            kind: kind,
+            creationDate: creationDate,
+            pixelWidth: pixelWidth,
+            pixelHeight: pixelHeight,
+            duration: duration,
+            byteCount: byteCount,
+            uniformTypeIdentifier: uniformTypeIdentifier,
+            isFavorite: value,
+            isInCloud: isInCloud,
+            codec: codec,
+            frameRate: frameRate,
+            hdrFormat: hdrFormat,
+            hasAudio: hasAudio,
+            coordinate: coordinate,
+            originalFilename: originalFilename
+        )
+    }
 }

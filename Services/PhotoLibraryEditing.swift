@@ -35,6 +35,13 @@ extension PhotoLibraryService {
                 }
                 continuation.resume(returning: ImageSourceData(data: data, uniformTypeIdentifier: uti))
             }
+
+            Task {
+                try? await Task.sleep(for: .milliseconds(5_000))
+                if gate.claim() {
+                    continuation.resume(returning: nil)
+                }
+            }
         }
     }
 
@@ -46,9 +53,18 @@ extension PhotoLibraryService {
         requestOptions.isNetworkAccessAllowed = false
         requestOptions.deliveryMode = .automatic
 
+        let gate = ResumeGate()
         let directURL: URL? = await withCheckedContinuation { continuation in
             PHImageManager.default().requestAVAsset(forVideo: asset, options: requestOptions) { avAsset, _, _ in
+                guard gate.claim() else { return }
                 continuation.resume(returning: (avAsset as? AVURLAsset)?.url)
+            }
+
+            Task {
+                try? await Task.sleep(for: .milliseconds(2_500))
+                if gate.claim() {
+                    continuation.resume(returning: nil)
+                }
             }
         }
 
@@ -153,12 +169,21 @@ extension PhotoLibraryService {
     }
 
     private func writeResource(_ resource: PHAssetResource, to url: URL) async throws {
+        let gate = ResumeGate()
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             PHAssetResourceManager.default().writeData(for: resource, toFile: url, options: nil) { error in
+                guard gate.claim() else { return }
                 if let error {
                     continuation.resume(throwing: error)
                 } else {
                     continuation.resume()
+                }
+            }
+
+            Task {
+                try? await Task.sleep(for: .milliseconds(15_000))
+                if gate.claim() {
+                    continuation.resume(throwing: CompressionFailure.sourceUnreadable)
                 }
             }
         }
