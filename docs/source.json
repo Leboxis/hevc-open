@@ -1,0 +1,43 @@
+{
+  "name": "HEVCut Open",
+  "identifier": "com.leboxis.hevcutopen.source",
+  "subtitle": "On-device HEVC and HEIC compression",
+  "description": "An open-source, entirely on-device compressor for HEVC videos and HEIC photos. No account, no analytics, no upload.",
+  "iconURL": "https://raw.githubusercontent.com/Leboxis/hevc-open/main/docs/icon.png",
+  "website": "https://github.com/Leboxis/hevc-open",
+  "tintColor": "#0A84FF",
+  "featuredApps": [
+    "com.leboxis.hevcutopen"
+  ],
+  "apps": [
+    {
+      "name": "HEVCut Open",
+      "bundleIdentifier": "com.leboxis.hevcutopen",
+      "developerName": "Leboxis",
+      "subtitle": "Shrink videos and photos locally",
+      "localizedDescription": "HEVCut Open compresses videos to HEVC/H.265 and photos to HEIC without leaving your iPhone. It keeps HDR, audio tracks, EXIF and location metadata, and verifies every output before touching the original.",
+      "iconURL": "https://raw.githubusercontent.com/Leboxis/hevc-open/main/docs/icon.png",
+      "tintColor": "#0A84FF",
+      "category": "utilities",
+      "screenshots": [],
+      "versions": [
+        {
+          "version": "0.1.0",
+          "date": "2026-12-15",
+          "localizedDescription": "Step 1 preview: on-device library scan, codec and HDR detection, real file sizes and savings estimates.",
+          "downloadURL": "https://github.com/Leboxis/hevc-open/releases/download/v0.1.0/HEVCutOpen.ipa",
+          "size": 0,
+          "minOSVersion": "17.0"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {
+          "NSPhotoLibraryUsageDescription": "HEVCut Open reads your library on this iPhone to estimate and compress videos and photos. Nothing is uploaded.",
+          "NSPhotoLibraryAddUsageDescription": "HEVCut Open saves compressed copies back to your photo library. Originals stay untouched until you confirm."
+        }
+      }
+    }
+  ],
+  "news": []
+}

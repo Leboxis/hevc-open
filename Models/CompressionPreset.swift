@@ -1,0 +1,100 @@
+import Foundation
+
+struct CompressionPreset: Identifiable, Hashable, Sendable, Codable {
+    let id: String
+    let name: String
+    let summary: String
+    let videoBitsPerPixelPerFrame: Double
+    let imageBitsPerPixel: Double
+    let imageQuality: Double
+    let avifQuality: Double
+
+    static let highQuality = CompressionPreset(
+        id: "high-quality",
+        name: "High quality",
+        summary: "Keeps fine detail and HDR",
+        videoBitsPerPixelPerFrame: 0.085,
+        imageBitsPerPixel: 1.15,
+        imageQuality: 0.82,
+        avifQuality: 0.62
+    )
+
+    static let balanced = CompressionPreset(
+        id: "balanced",
+        name: "Balanced",
+        summary: "Best size-to-quality ratio",
+        videoBitsPerPixelPerFrame: 0.06,
+        imageBitsPerPixel: 0.8,
+        imageQuality: 0.62,
+        avifQuality: 0.48
+    )
+
+    static let maximumSavings = CompressionPreset(
+        id: "maximum-savings",
+        name: "Maximum savings",
+        summary: "Smallest files, softer detail",
+        videoBitsPerPixelPerFrame: 0.035,
+        imageBitsPerPixel: 0.5,
+        imageQuality: 0.45,
+        avifQuality: 0.34
+    )
+
+    static let all: [CompressionPreset] = [.highQuality, .balanced, .maximumSavings]
+    static let defaultPreset: CompressionPreset = .balanced
+
+    static func preset(id: String) -> CompressionPreset? {
+        all.first { $0.id == id }
+    }
+}
+
+struct CompressionEstimate: Hashable, Sendable {
+    let sourceBytes: Int64
+    let estimatedBytes: Int64
+
+    var savingsBytes: Int64 { max(0, sourceBytes - estimatedBytes) }
+
+    var savingsFraction: Double {
+        guard sourceBytes > 0 else { return 0 }
+        return Double(savingsBytes) / Double(sourceBytes)
+    }
+
+    var savingsPercent: Int {
+        Int((savingsFraction * 100).rounded(.down))
+    }
+
+    var savingsLabel: String { "Save \(savingsPercent)%" }
+
+    var estimatedSizeLabel: String {
+        estimatedBytes.formatted(.byteCount(style: .file))
+    }
+
+    static func zero(sourceBytes: Int64) -> CompressionEstimate {
+        CompressionEstimate(sourceBytes: sourceBytes, estimatedBytes: sourceBytes)
+    }
+}
+
+extension CompressionPreset {
+    func estimate(for item: MediaItem) -> CompressionEstimate {
+        let sourceBytes = Double(item.byteCount)
+        guard sourceBytes > 0, item.pixelWidth > 1, item.pixelHeight > 1 else {
+            return .zero(sourceBytes: item.byteCount)
+        }
+
+        let pixels = Double(item.pixelWidth) * Double(item.pixelHeight)
+
+        let targetBytes: Double
+        switch item.kind {
+        case .video:
+            guard item.duration > 0 else { return .zero(sourceBytes: item.byteCount) }
+            let frameRate = item.frameRate > 0 ? min(max(item.frameRate, 23.976), 60) : 30
+            targetBytes = videoBitsPerPixelPerFrame * pixels * frameRate * item.duration / 8
+        case .photo:
+            targetBytes = imageBitsPerPixel * pixels / 8
+        }
+
+        let floorBytes = sourceBytes * 0.02
+        let cappedBytes = min(max(targetBytes, floorBytes), sourceBytes * 0.95)
+        let estimatedBytes = min(item.byteCount, Int64(cappedBytes.rounded(.down)))
+        return CompressionEstimate(sourceBytes: item.byteCount, estimatedBytes: estimatedBytes)
+    }
+}
