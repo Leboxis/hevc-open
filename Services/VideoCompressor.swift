@@ -55,9 +55,10 @@ struct VideoCompressor: Sendable {
 
         let asset = AVURLAsset(url: sourceURL)
         guard let videoTrack = asset.tracks(withMediaType: .video).first,
-              let formatDescription = videoTrack.formatDescriptions.first as? CMFormatDescription else {
+              let rawFormat = videoTrack.formatDescriptions.first else {
             throw CompressionFailure.sourceUnreadable
         }
+        let formatDescription = rawFormat as! CMFormatDescription
 
         let subtype = CMFormatDescriptionGetMediaSubType(formatDescription)
         let codec = fourCCString(subtype)
@@ -253,7 +254,7 @@ struct VideoCompressor: Sendable {
         var pipelines: [AudioPipeline] = []
 
         for track in asset.tracks(withMediaType: .audio) {
-            let hint = track.formatDescriptions.first as? CMFormatDescription
+            let hint: CMFormatDescription? = track.formatDescriptions.first.map { $0 as! CMFormatDescription }
             let passthroughInput = AVAssetWriterInput(
                 mediaType: .audio,
                 outputSettings: nil,
