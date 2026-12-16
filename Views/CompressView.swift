@@ -94,16 +94,28 @@ struct CompressView: View {
         .sheet(isPresented: $store.showSummary) {
             CompressionSummarySheet(stats: store.stats)
         }
-        .confirmationDialog("Sort by", isPresented: $showSort) {
-            ForEach(MediaSortOrder.allCases) { order in
-                Button(order.label) {
+        .sheet(isPresented: $showSort) {
+            OptionPickerSheet(
+                title: "Sort by",
+                options: MediaSortOrder.allCases.map {
+                    PickerOption(id: $0.id, label: $0.label, icon: $0.icon)
+                },
+                selectedID: store.sortOrder.id
+            ) { identifier in
+                if let order = MediaSortOrder(rawValue: identifier) {
                     store.sortOrder = order
                 }
             }
         }
-        .confirmationDialog("Filter", isPresented: $showFilter) {
-            ForEach(MediaFilter.filters(for: tab)) { filter in
-                Button(filter.label) {
+        .sheet(isPresented: $showFilter) {
+            OptionPickerSheet(
+                title: "Filter",
+                options: MediaFilter.filters(for: tab).map {
+                    PickerOption(id: $0.id, label: $0.label, icon: $0.icon)
+                },
+                selectedID: store.filter.id
+            ) { identifier in
+                if let filter = MediaFilter(rawValue: identifier) {
                     store.filter = filter
                 }
             }

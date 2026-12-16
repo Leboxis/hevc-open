@@ -260,7 +260,9 @@ struct VideoCompressor: Sendable {
             writer.finishWriting { semaphore.signal() }
             guard semaphore.wait(timeout: .now() + Self.flushTimeout) == .success else {
                 writer.cancelWriting()
-                Self.logger.error("finishWriting timed out")
+                Self.logger.error(
+                    "finishWriting timed out: \(writer.error?.localizedDescription ?? "no writer error", privacy: .public)"
+                )
                 throw CompressionFailure.encodingFailed("Writing the output file did not finish in time.")
             }
 
