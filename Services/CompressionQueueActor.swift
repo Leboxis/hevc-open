@@ -187,6 +187,7 @@ actor CompressionQueueActor {
 
             if cancellation.isCancelled { throw CompressionFailure.cancelled }
 
+            continuation.yield(.jobVerifying(assetIdentifier: item.id))
             _ = try await CompressionVerifier.verifyVideo(
                 at: outputURL,
                 sourceBytes: job.sourceBytes,
@@ -227,6 +228,7 @@ actor CompressionQueueActor {
 
             if cancellation.isCancelled { throw CompressionFailure.cancelled }
 
+            continuation.yield(.jobVerifying(assetIdentifier: item.id))
             _ = try CompressionVerifier.verifyPhoto(at: outputURL, sourceBytes: job.sourceBytes)
 
             if cancellation.isCancelled { throw CompressionFailure.cancelled }
