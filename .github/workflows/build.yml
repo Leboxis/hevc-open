@@ -58,6 +58,7 @@ jobs:
 
       - name: Archive without signing
         run: |
+          set -o pipefail
           xcodebuild archive \
             -project HEVCutOpen.xcodeproj \
             -scheme HEVCutOpen \
@@ -67,7 +68,17 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            DEVELOPMENT_TEAM=""
+            DEVELOPMENT_TEAM="" 2>&1 | tee "$RUNNER_TEMP/build.log"
+
+      - name: Report build errors
+        if: failure()
+        run: |
+          if [ -f "$RUNNER_TEMP/build.log" ]; then
+            grep -E "error:" "$RUNNER_TEMP/build.log" | head -40 > "$RUNNER_TEMP/errors.log" || true
+            while IFS= read -r line; do
+              echo "::error::${line}"
+            done < "$RUNNER_TEMP/errors.log"
+          fi
 
       - name: Package IPA
         run: |

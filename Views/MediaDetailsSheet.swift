@@ -358,11 +358,13 @@ struct MediaDetailsSheet: View {
         return ZStack {
             Map(initialPosition: MapCameraPosition.region(region)) {
                 Marker(
+                    "Lieu de la capture",
                     coordinate: CLLocationCoordinate2D(
                         latitude: coordinate.latitude,
                         longitude: coordinate.longitude
                     )
                 )
+                .annotationTitles(.hidden)
             }
             .mapStyle(.standard)
             .allowsHitTesting(false)
