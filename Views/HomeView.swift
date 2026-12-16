@@ -276,7 +276,6 @@ struct HomeView: View {
     private var reviewCard: some View {
         Button {
             store.filter = MediaFilter()
-            store.filter.excludeOptimized = true
             store.albumIdentifiers = nil
             onOpenCompress()
         } label: {
