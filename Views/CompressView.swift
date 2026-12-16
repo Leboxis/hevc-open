@@ -28,6 +28,9 @@ struct CompressView: View {
                 )
                 .listRowChrome(EdgeInsets(top: 2, leading: 16, bottom: 8, trailing: 16))
 
+                typeToggle
+                    .listRowChrome(EdgeInsets(top: 0, leading: 16, bottom: 6, trailing: 16))
+
                 if store.filter.isActive {
                     activeFilterRow
                         .listRowChrome()
@@ -107,6 +110,40 @@ struct CompressView: View {
             }
             await store.loadAlbums()
         }
+    }
+
+    private var typeToggle: some View {
+        HStack(spacing: 4) {
+            ForEach(MediaTypeFilter.allCases) { type in
+                Button {
+                    withAnimation(.snappy(duration: 0.2)) {
+                        store.filter.type = type
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: type.icon)
+                            .font(.system(size: 12, weight: .semibold))
+                        Text(type.shortLabel)
+                            .font(.system(size: 13, weight: .semibold))
+                    }
+                    .foregroundStyle(store.filter.type == type ? Theme.background : Theme.secondaryText)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 9)
+                    .background {
+                        if store.filter.type == type {
+                            Capsule().fill(.white)
+                        }
+                    }
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Compresser : \(type.label)")
+                .accessibilityAddTraits(store.filter.type == type ? [.isSelected] : [])
+            }
+        }
+        .padding(4)
+        .background(Color.white.opacity(0.05), in: Capsule())
+        .overlay(Capsule().stroke(Theme.stroke, lineWidth: 1))
     }
 
     private var navigationBar: some View {
@@ -193,8 +230,6 @@ struct CompressView: View {
         }
 
         Section("Filtres") {
-            Toggle("Masquer les optimisés", isOn: excludeOptimizedBinding)
-
             Menu {
                 Picker("Date", selection: dateBinding) {
                     ForEach(MediaDateWindow.allCases) { window in
@@ -302,10 +337,6 @@ struct CompressView: View {
         Binding(get: { store.filter.exclusion }, set: { store.filter.exclusion = $0 })
     }
 
-    private var excludeOptimizedBinding: Binding<Bool> {
-        Binding(get: { store.filter.excludeOptimized }, set: { store.filter.excludeOptimized = $0 })
-    }
-
     private var activeFilterRow: some View {
         HStack(spacing: 8) {
             Image(systemName: "line.3.horizontal.decrease.circle.fill")
@@ -347,9 +378,6 @@ struct CompressView: View {
         }
         if store.filter.category != .any {
             parts.append(store.filter.category.label)
-        }
-        if store.filter.excludeOptimized {
-            parts.append("Optimisés masqués")
         }
         if store.filter.exclusion != .none {
             parts.append("Sans \(store.filter.exclusion.label)")

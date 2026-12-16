@@ -15,6 +15,14 @@ enum MediaTypeFilter: String, CaseIterable, Identifiable, Codable, Sendable {
         }
     }
 
+    var shortLabel: String {
+        switch self {
+        case .all: "Tout"
+        case .photos: "Photos"
+        case .videos: "Vidéos"
+        }
+    }
+
     var icon: String {
         switch self {
         case .all: "square.grid.2x2"
@@ -101,7 +109,6 @@ struct MediaFilter: Equatable, Codable, Sendable {
     var type: MediaTypeFilter = .all
     var dateWindow: MediaDateWindow = .any
     var category: MediaCategory = .any
-    var excludeOptimized = false
     var exclusion: MediaExclusion = .none
     var albumID: String?
 
@@ -109,7 +116,6 @@ struct MediaFilter: Equatable, Codable, Sendable {
         type != .all
             || dateWindow != .any
             || category != .any
-            || excludeOptimized
             || exclusion != .none
             || albumID != nil
     }
@@ -136,10 +142,6 @@ struct MediaFilter: Equatable, Codable, Sendable {
         case .livePhoto: if !item.isLivePhoto { return false }
         case .screenshot: if !item.isScreenshot { return false }
         case .panorama: if !item.isPanorama { return false }
-        }
-
-        if excludeOptimized, item.isOptimized {
-            return false
         }
 
         switch exclusion {

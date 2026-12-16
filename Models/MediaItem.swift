@@ -132,13 +132,6 @@ struct MediaItem: Identifiable, Hashable, Codable, Sendable {
 
     var isVideo: Bool { kind == .video }
 
-    var isOptimized: Bool {
-        switch kind {
-        case .video: codec?.isHEVC == true
-        case .photo: UTType(uniformTypeIdentifier)?.conforms(to: .heic) == true
-        }
-    }
-
     var longEdge: Int { max(pixelWidth, pixelHeight) }
 
     var resolutionLabel: String {

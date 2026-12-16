@@ -57,11 +57,6 @@ enum CompressionPredictor {
         return 0.08 + 2.2 * pow(resolved, 3)
     }
 
-    static func heicQuality(forBitsPerPixel bitsPerPixel: Double) -> Double {
-        let normalized = max(0, (bitsPerPixel - 0.08) / 2.2)
-        return min(max(pow(normalized, 1.0 / 3.0), 0.1), 1.0)
-    }
-
     static func estimatedVideoSize(
         for item: MediaItem,
         options: CompressionOptions

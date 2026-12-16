@@ -20,6 +20,10 @@ struct MediaDetailsSheet: View {
     @State private var capture: CaptureMetadata?
     @State private var preview: CompressionPreview?
     @State private var isLoadingPreview = false
+    @State private var comparisonOriginal: AVPlayer?
+    @State private var comparisonCompressed: AVPlayer?
+    @State private var comparisonDuration: TimeInterval = 0
+    @State private var isComparisonPlaying = true
     @State private var dividerFraction = 0.5
     @State private var showComparison = true
 
@@ -50,6 +54,7 @@ struct MediaDetailsSheet: View {
             String(format: "%.3f", options.imageQuality),
             options.effectiveImageFormat.rawValue,
             options.maxLongEdge.map(String.init) ?? "-",
+            options.maxFrameRate.map { String(format: "%.0f", $0) } ?? "-",
             String(options.maxImagePixel)
         ].joined(separator: "|")
     }
@@ -101,6 +106,8 @@ struct MediaDetailsSheet: View {
         }
         .onDisappear {
             player?.pause()
+            comparisonOriginal?.pause()
+            comparisonCompressed?.pause()
             if let playbackURL {
                 try? FileManager.default.removeItem(at: playbackURL)
             }
@@ -222,11 +229,7 @@ struct MediaDetailsSheet: View {
     @ViewBuilder
     private var previewSurface: some View {
         if usesComparison, let preview {
-            CompressionPreviewSlider(
-                original: preview.original,
-                compressed: preview.compressed,
-                fraction: $dividerFraction
-            )
+            comparisonSurface(preview)
         } else if item.isVideo, let player {
             PlayerSurface(player: player)
                 .background(Color.black)
@@ -245,13 +248,50 @@ struct MediaDetailsSheet: View {
         }
     }
 
+    @ViewBuilder
+    private func comparisonSurface(_ preview: CompressionPreview) -> some View {
+        switch preview.content {
+        case .photo(let original, let compressed):
+            ComparisonSlider(
+                fraction: $dividerFraction,
+                before: {
+                    Image(uiImage: original)
+                        .resizable()
+                        .scaledToFill()
+                },
+                after: {
+                    Image(uiImage: compressed)
+                        .resizable()
+                        .scaledToFill()
+                }
+            )
+        case .video:
+            if let comparisonOriginal, let comparisonCompressed {
+                ComparisonSlider(
+                    fraction: $dividerFraction,
+                    before: {
+                        PlayerSurface(player: comparisonOriginal)
+                    },
+                    after: {
+                        PlayerSurface(player: comparisonCompressed)
+                    }
+                )
+            } else {
+                ZStack {
+                    MediaThumbnail(identifier: item.id, targetSize: CGSize(width: 900, height: 900))
+                    ProgressView().tint(.white)
+                }
+            }
+        }
+    }
+
     private var previewModeToggle: some View {
         HStack(spacing: 2) {
-            previewModeButton("Aperçu", isOn: showComparison) {
-                showComparison = true
+            previewModeButton("Comparer", isOn: showComparison) {
+                setComparison(true)
             }
             previewModeButton("Lecture", isOn: !showComparison) {
-                showComparison = false
+                setComparison(false)
             }
         }
         .padding(3)
@@ -279,7 +319,7 @@ struct MediaDetailsSheet: View {
 
             Text(
                 preview.isMeasured
-                    ? "Aperçu encodé avec vos réglages · \(preview.targetLabel)"
+                    ? "Encodé sur l'appareil avec vos réglages · \(preview.targetLabel)"
                     : "Cible d'encodage · \(preview.targetLabel)"
             )
             .font(.system(size: 11))
@@ -387,8 +427,8 @@ struct MediaDetailsSheet: View {
                     .foregroundStyle(estimate.hasSavings ? Theme.green : Theme.secondaryText)
             }
 
-            if preview?.isMeasured == true {
-                Text("Taille mesurée sur cet aperçu")
+            if let note = preview?.measurementNote {
+                Text(note)
                     .font(.caption2)
                     .foregroundStyle(Theme.tertiaryText)
             }
@@ -606,8 +646,96 @@ struct MediaDetailsSheet: View {
     private func loadPreview() async {
         isLoadingPreview = true
         let options = store.compressionOptions
-        preview = await CompressionPreviewService.shared.preview(for: item, options: options)
+        let built = await CompressionPreviewService.shared.preview(for: item, options: options)
+        preview = built
+        prepareComparisonPlayers(for: built)
         isLoadingPreview = false
+    }
+
+    @MainActor
+    private func prepareComparisonPlayers(for preview: CompressionPreview?) {
+        comparisonOriginal?.pause()
+        comparisonCompressed?.pause()
+        comparisonOriginal = nil
+        comparisonCompressed = nil
+        comparisonDuration = 0
+
+        guard case .video(let originalURL, let compressedURL, let clip)? = preview?.content else {
+            return
+        }
+
+        let original = AVPlayer(url: originalURL)
+        let compressed = AVPlayer(url: compressedURL)
+        original.actionAtItemEnd = .none
+        compressed.actionAtItemEnd = .none
+        original.isMuted = true
+        compressed.isMuted = true
+
+        comparisonDuration = clip
+        comparisonOriginal = original
+        comparisonCompressed = compressed
+
+        if usesComparison {
+            startComparison()
+        }
+    }
+
+    @MainActor
+    private func setComparison(_ enabled: Bool) {
+        showComparison = enabled
+        guard item.isVideo else { return }
+        if enabled {
+            startComparison()
+        } else {
+            pauseComparison()
+        }
+    }
+
+    @MainActor
+    private func startComparison() {
+        guard usesComparison else { return }
+        isComparisonPlaying = true
+        comparisonOriginal?.seek(to: .zero)
+        comparisonCompressed?.seek(to: .zero)
+        comparisonOriginal?.play()
+        comparisonCompressed?.play()
+    }
+
+    @MainActor
+    private func pauseComparison() {
+        isComparisonPlaying = false
+        comparisonOriginal?.pause()
+        comparisonCompressed?.pause()
+    }
+
+    @MainActor
+    private func syncComparison() {
+        guard usesComparison, isComparisonPlaying,
+              let original = comparisonOriginal,
+              let compressed = comparisonCompressed else {
+            return
+        }
+
+        let seconds = original.currentTime().seconds
+        guard seconds.isFinite else { return }
+
+        if comparisonDuration > 0, seconds >= comparisonDuration - 0.08 {
+            original.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero)
+            compressed.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero)
+            original.play()
+            compressed.play()
+            return
+        }
+
+        let target = max(0, min(seconds, max(0, comparisonDuration - 0.05)))
+        let other = compressed.currentTime().seconds
+        if !other.isFinite || abs(other - target) > 0.12 {
+            compressed.seek(
+                to: CMTime(seconds: target, preferredTimescale: 600),
+                toleranceBefore: .zero,
+                toleranceAfter: .zero
+            )
+        }
     }
 
     @MainActor
@@ -622,6 +750,7 @@ struct MediaDetailsSheet: View {
 
     @MainActor
     private func refreshPlayback() {
+        syncComparison()
         guard let player else { return }
         isPlaying = player.rate > 0
         guard !isScrubbing else { return }

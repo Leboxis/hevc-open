@@ -1,24 +1,40 @@
 import SwiftUI
 
-struct CompressionPreviewSlider: View {
-    let original: UIImage
-    let compressed: UIImage
-    @Binding var fraction: Double
+struct ComparisonSlider<Before: View, After: View>: View {
+    let fraction: Binding<Double>
+    let before: Before
+    let after: After
+    let beforeLabel: String
+    let afterLabel: String
 
     private let handleSize: CGFloat = 44
     private let grabWidth: CGFloat = 64
-    private let space = "compression-preview"
+    private let space = "comparison-slider"
+
+    init(
+        fraction: Binding<Double>,
+        beforeLabel: String = "Original",
+        afterLabel: String = "Compressé",
+        @ViewBuilder before: () -> Before,
+        @ViewBuilder after: () -> After
+    ) {
+        self.fraction = fraction
+        self.beforeLabel = beforeLabel
+        self.afterLabel = afterLabel
+        self.before = before()
+        self.after = after()
+    }
 
     var body: some View {
         GeometryReader { proxy in
             let size = proxy.size
             let width = max(size.width, 1)
-            let x = min(max(fraction, 0), 1) * width
+            let x = min(max(fraction.wrappedValue, 0), 1) * width
 
             ZStack(alignment: .topLeading) {
-                layer(compressed, size: size)
+                layer(after, size: size)
 
-                layer(original, size: size)
+                layer(before, size: size)
                     .mask(alignment: .topLeading) {
                         Rectangle()
                             .frame(width: x, height: size.height)
@@ -40,7 +56,7 @@ struct CompressionPreviewSlider: View {
                     .gesture(
                         DragGesture(minimumDistance: 0, coordinateSpace: .named(space))
                             .onChanged { value in
-                                fraction = min(max(value.location.x / width, 0), 1)
+                                fraction.wrappedValue = min(max(value.location.x / width, 0), 1)
                             }
                     )
 
@@ -50,17 +66,17 @@ struct CompressionPreviewSlider: View {
             .contentShape(Rectangle())
             .coordinateSpace(.named(space))
             .onTapGesture(coordinateSpace: .named(space)) { point in
-                fraction = min(max(point.x / width, 0), 1)
+                fraction.wrappedValue = min(max(point.x / width, 0), 1)
             }
             .accessibilityElement()
             .accessibilityLabel("Comparaison avant et après compression")
-            .accessibilityValue("\(Int(min(max(fraction, 0), 1) * 100)) pour cent d'image d'origine")
+            .accessibilityValue("\(Int(min(max(fraction.wrappedValue, 0), 1) * 100)) pour cent d'image d'origine")
             .accessibilityAdjustableAction { direction in
                 switch direction {
                 case .increment:
-                    fraction = min(1, fraction + 0.1)
+                    fraction.wrappedValue = min(1, fraction.wrappedValue + 0.1)
                 case .decrement:
-                    fraction = max(0, fraction - 0.1)
+                    fraction.wrappedValue = max(0, fraction.wrappedValue - 0.1)
                 @unknown default:
                     break
                 }
@@ -69,11 +85,9 @@ struct CompressionPreviewSlider: View {
         .clipped()
     }
 
-    private func layer(_ image: UIImage, size: CGSize) -> some View {
-        Image(uiImage: image)
-            .resizable()
-            .scaledToFill()
-            .frame(width: size.width, height: size.height, alignment: .center)
+    private func layer<Content: View>(_ content: Content, size: CGSize) -> some View {
+        content
+            .frame(width: size.width, height: size.height)
             .clipped()
     }
 
@@ -98,9 +112,9 @@ struct CompressionPreviewSlider: View {
     private var labels: some View {
         VStack {
             HStack {
-                pill("Original", color: Theme.background.opacity(0.55))
+                pill(beforeLabel, color: Theme.background.opacity(0.55))
                 Spacer(minLength: 8)
-                pill("Compressé", color: Theme.green.opacity(0.85))
+                pill(afterLabel, color: Theme.green.opacity(0.85))
             }
             Spacer(minLength: 0)
         }

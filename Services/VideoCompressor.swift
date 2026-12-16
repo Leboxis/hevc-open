@@ -25,6 +25,7 @@ struct VideoCompressor: Sendable {
         coordinate: GeoCoordinate? = nil,
         maxLongEdge: Int? = nil,
         maxFrameRate: Double? = nil,
+        timeRange: CMTimeRange? = nil,
         cancellation: CancellationBox,
         progress: @escaping @Sendable (Double) -> Void
     ) async throws -> VideoCompressionResult {
@@ -39,6 +40,7 @@ struct VideoCompressor: Sendable {
                         coordinate: coordinate,
                         maxLongEdge: maxLongEdge,
                         maxFrameRate: maxFrameRate,
+                        timeRange: timeRange,
                         cancellation: cancellation,
                         progress: progress
                     )
@@ -61,6 +63,7 @@ struct VideoCompressor: Sendable {
         coordinate: GeoCoordinate?,
         maxLongEdge: Int?,
         maxFrameRate: Double?,
+        timeRange: CMTimeRange?,
         cancellation: CancellationBox,
         progress: @escaping @Sendable (Double) -> Void
     ) throws -> VideoCompressionResult {
@@ -113,6 +116,9 @@ struct VideoCompressor: Sendable {
         let targetBitrate = target.bitrate
 
         let reader = try AVAssetReader(asset: asset)
+        if let timeRange {
+            reader.timeRange = timeRange
+        }
         let writer = try AVAssetWriter(outputURL: outputURL, fileType: .mov)
         writer.shouldOptimizeForNetworkUse = false
         writer.metadata = collectContainerMetadata(
@@ -171,7 +177,7 @@ struct VideoCompressor: Sendable {
             throw CompressionFailure.encodingFailed(reader.error?.localizedDescription ?? "startReading")
         }
 
-        let duration = asset.duration.seconds
+        let duration = timeRange?.duration.seconds ?? asset.duration.seconds
         var videoFinished = false
         var videoAppended = 0
         var lastAppendedSeconds = -1.0
