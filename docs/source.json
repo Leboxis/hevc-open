@@ -22,6 +22,14 @@
       "screenshots": [],
       "versions": [
         {
+          "version": "0.4.14",
+          "date": "2026-12-16",
+          "localizedDescription": "Cible iOS 26 et composants en Liquid Glass",
+          "downloadURL": "https://github.com/Leboxis/hevc-open/releases/download/v0.4.14/HEVCutOpen.ipa",
+          "size": 857943,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "0.4.13",
           "date": "2026-12-16",
           "localizedDescription": "Barre de navigation flottante en verre, icônes seules",
