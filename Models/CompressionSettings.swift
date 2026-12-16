@@ -109,9 +109,9 @@ struct VideoCompressionSettings: Codable, Equatable, Sendable {
     var maxLongEdge: Int? {
         guard !keepOriginalResolution else { return nil }
         switch level {
-        case .maximum: 720
-        case .compact: 900
-        default: 1080
+        case .maximum: return 720
+        case .compact: return 900
+        default: return 1080
         }
     }
 
@@ -137,8 +137,8 @@ struct VideoCompressionSettings: Codable, Equatable, Sendable {
         case .automatic:
             guard let maxFrameRate else { return "Originale" }
             return "Jusqu'à \(Int(maxFrameRate)) FPS"
-        case .fps60: "60 FPS"
-        case .fps30: "30 FPS"
+        case .fps60: return "60 FPS"
+        case .fps30: return "30 FPS"
         }
     }
 }
