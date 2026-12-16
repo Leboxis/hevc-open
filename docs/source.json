@@ -22,6 +22,14 @@
       "screenshots": [],
       "versions": [
         {
+          "version": "0.3.2",
+          "date": "2026-12-16",
+          "localizedDescription": "Videos & Photos tabs, post-compression prompt to delete original videos, full video metadata preservation (container, tracks, timed metadata, location & creation date), and instant cached library loading.",
+          "downloadURL": "https://github.com/Leboxis/hevc-open/releases/download/v0.3.2/HEVCutOpen.ipa",
+          "size": 493879,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "0.3.1",
           "date": "2026-12-15",
           "localizedDescription": "Maintenance build: faster, safer library scan with PhotoKit timeouts and iCloud handling; verified audio; duplicate review fixes.",

@@ -5,6 +5,9 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: macos-latest
@@ -46,3 +49,13 @@ jobs:
           name: HEVCutOpen-unsigned-ipa
           path: ${{ runner.temp }}/HEVCutOpen.ipa
           if-no-files-found: error
+
+      - name: Upload IPA to GitHub Release if present
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION=$(grep 'MARKETING_VERSION:' project.yml | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/')
+          TAG="v${VERSION}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$RUNNER_TEMP/HEVCutOpen.ipa" --clobber
+          fi
