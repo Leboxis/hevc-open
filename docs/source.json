@@ -22,6 +22,14 @@
       "screenshots": [],
       "versions": [
         {
+          "version": "0.4.16",
+          "date": "2026-12-16",
+          "localizedDescription": "Barre de navigation partout et veille bloquée pendant la compression",
+          "downloadURL": "https://github.com/Leboxis/hevc-open/releases/download/v0.4.16/HEVCutOpen.ipa",
+          "size": 858286,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "0.4.14",
           "date": "2026-12-16",
           "localizedDescription": "Cible iOS 26 et composants en Liquid Glass",
