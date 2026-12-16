@@ -22,6 +22,14 @@
       "screenshots": [],
       "versions": [
         {
+          "version": "0.4.6",
+          "date": "2026-12-16",
+          "localizedDescription": "Corrige la carte À revoir qui référençait encore le filtre supprimé",
+          "downloadURL": "https://github.com/Leboxis/hevc-open/releases/download/v0.4.6/HEVCutOpen.ipa",
+          "size": 773420,
+          "minOSVersion": "18.0"
+        },
+        {
           "version": "0.4.5",
           "date": "2026-12-16",
           "localizedDescription": "Comparaison vidéo réelle, filtre par type et nettoyage des filtres",
