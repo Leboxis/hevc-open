@@ -14,7 +14,7 @@ struct VideoCompressionResult: Sendable {
 
 struct VideoCompressor: Sendable {
     private static let logger = Logger(subsystem: "com.leboxis.hevcutopen", category: "VideoCompressor")
-    private static let flushTimeout: DispatchTimeInterval = .seconds(60)
+    private static let flushTimeout: DispatchTimeInterval = .seconds(30)
 
     func compress(
         sourceURL: URL,
@@ -103,7 +103,7 @@ struct VideoCompressor: Sendable {
 
         let reader = try AVAssetReader(asset: asset)
         let writer = try AVAssetWriter(outputURL: outputURL, fileType: .mov)
-        writer.shouldOptimizeForNetworkUse = true
+        writer.shouldOptimizeForNetworkUse = false
         writer.metadata = collectContainerMetadata(
             from: asset,
             creationDate: creationDate,
@@ -148,7 +148,6 @@ struct VideoCompressor: Sendable {
         writer.add(videoInput)
 
         let audioPipelines = makeAudioPipelines(asset: asset, reader: reader, writer: writer)
-        let metadataPipelines = makeMetadataPipelines(asset: asset, reader: reader, writer: writer)
 
         guard writer.startWriting() else {
             throw CompressionFailure.encodingFailed(writer.error?.localizedDescription ?? "startWriting")
@@ -161,6 +160,7 @@ struct VideoCompressor: Sendable {
 
         let duration = asset.duration.seconds
         var videoFinished = false
+        var videoAppended = 0
         var lastProgress = -1.0
         var stalledIterations = 0
 
@@ -181,6 +181,7 @@ struct VideoCompressor: Sendable {
                                 writer.error?.localizedDescription ?? "HEVC append failed"
                             )
                         }
+                        videoAppended += 1
                         didWork = true
 
                         if duration > 0 {
@@ -204,26 +205,14 @@ struct VideoCompressor: Sendable {
                                 writer.error?.localizedDescription ?? "audio append failed"
                             )
                         }
+                        pipeline.appendedSamples += 1
                         didWork = true
                     } else {
                         pipeline.finished = true
                     }
                 }
 
-                for pipeline in metadataPipelines where !pipeline.finished {
-                    guard pipeline.input.isReadyForMoreMediaData else { continue }
-                    if let sample = pipeline.output.copyNextSampleBuffer() {
-                        if pipeline.input.append(sample) {
-                            didWork = true
-                        }
-                    } else {
-                        pipeline.finished = true
-                    }
-                }
-
-                if videoFinished,
-                   audioPipelines.allSatisfy({ $0.finished }),
-                   metadataPipelines.allSatisfy({ $0.finished }) {
+                if videoFinished, audioPipelines.allSatisfy({ $0.finished }) {
                     break
                 }
                 if writer.status == .failed {
@@ -245,13 +234,20 @@ struct VideoCompressor: Sendable {
             }
 
             reader.cancelReading()
+
+            guard videoAppended > 0 else {
+                writer.cancelWriting()
+                throw CompressionFailure.encodingFailed("The video track produced no samples.")
+            }
+            if audioPipelines.contains(where: { $0.appendedSamples == 0 }) {
+                writer.cancelWriting()
+                throw CompressionFailure.encodingFailed("An audio track produced no samples.")
+            }
+
             progress(1)
 
             videoInput.markAsFinished()
             for pipeline in audioPipelines {
-                pipeline.input.markAsFinished()
-            }
-            for pipeline in metadataPipelines {
                 pipeline.input.markAsFinished()
             }
 
@@ -340,36 +336,6 @@ struct VideoCompressor: Sendable {
                 reader.add(pcmOutput)
                 writer.add(aacInput)
                 pipelines.append(TrackPipeline(output: pcmOutput, input: aacInput))
-            }
-        }
-
-        return pipelines
-    }
-
-    private static func makeMetadataPipelines(
-        asset: AVAsset,
-        reader: AVAssetReader,
-        writer: AVAssetWriter
-    ) -> [TrackPipeline] {
-        var pipelines: [TrackPipeline] = []
-
-        for track in asset.tracks(withMediaType: .metadata) {
-            let hint: CMFormatDescription? = track.formatDescriptions.first.map { $0 as! CMFormatDescription }
-            let input = AVAssetWriterInput(
-                mediaType: .metadata,
-                outputSettings: nil,
-                sourceFormatHint: hint
-            )
-            input.expectsMediaDataInRealTime = false
-            input.metadata = track.metadata
-            input.languageCode = track.languageCode
-            input.extendedLanguageTag = track.extendedLanguageTag
-
-            let output = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
-            if writer.canAdd(input), reader.canAdd(output) {
-                reader.add(output)
-                writer.add(input)
-                pipelines.append(TrackPipeline(output: output, input: input))
             }
         }
 
@@ -476,6 +442,7 @@ private final class TrackPipeline {
     let output: AVAssetReaderTrackOutput
     let input: AVAssetWriterInput
     var finished = false
+    var appendedSamples = 0
 
     init(output: AVAssetReaderTrackOutput, input: AVAssetWriterInput) {
         self.output = output
