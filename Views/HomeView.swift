@@ -11,12 +11,7 @@ struct HomeView: View {
     @State private var showSettings = false
 
     private var librarySummary: LibrarySummary {
-        LibrarySummary(
-            items: store.items,
-            preset: store.preset,
-            videoQuality: store.quality,
-            imageQuality: store.imageQuality
-        )
+        LibrarySummary(items: store.items, options: store.compressionOptions)
     }
 
     private var screenshots: [MediaItem] {

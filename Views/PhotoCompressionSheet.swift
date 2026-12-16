@@ -64,7 +64,7 @@ struct PhotoCompressionSheet: View {
                 Spacer(minLength: 12)
                 Menu {
                     Picker("Format", selection: formatBinding) {
-                        ForEach(ImageFormat.allCases) { format in
+                        ForEach(ImageFormat.allCases.filter(\.isAvailable)) { format in
                             Text(format.displayName).tag(format)
                         }
                     }

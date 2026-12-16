@@ -198,14 +198,6 @@ struct MediaItem: Identifiable, Hashable, Codable, Sendable {
         }
     }
 
-    func estimatedSavings(
-        using preset: CompressionPreset,
-        videoQuality: Double? = nil,
-        imageQuality: Double? = nil
-    ) -> CompressionEstimate {
-        preset.estimate(for: self, videoQuality: videoQuality, imageQuality: imageQuality)
-    }
-
     func settingFavorite(_ value: Bool) -> MediaItem {
         MediaItem(
             id: id,

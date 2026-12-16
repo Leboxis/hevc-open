@@ -40,11 +40,7 @@ actor CompressionQueueActor {
                 kind: item.kind,
                 presetID: options.preset.id,
                 sourceBytes: item.byteCount,
-                estimatedBytes: item.estimatedSavings(
-                    using: options.preset,
-                    videoQuality: options.videoQuality,
-                    imageQuality: options.imageQuality
-                ).estimatedBytes
+                estimatedBytes: options.estimate(for: item).estimatedBytes
             )
         }
         itemCache = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -96,6 +92,11 @@ actor CompressionQueueActor {
                 let outputBytes = try await run(job: job, options: options, cancellation: cancellation)
                 job.outputByteCount = outputBytes
                 job.phase = .completed(savedBytes: max(0, job.sourceBytes - outputBytes))
+                job.updatedAt = .now
+                stats.record(job)
+                continuation.yield(.jobCompleted(job))
+            } catch let failure as CompressionFailure where failure.keepsOriginal {
+                job.phase = .keptOriginal
                 job.updatedAt = .now
                 stats.record(job)
                 continuation.yield(.jobCompleted(job))
@@ -153,7 +154,7 @@ actor CompressionQueueActor {
         options: CompressionOptions,
         cancellation: CancellationBox
     ) async throws -> Int64 {
-        let fileExtension = item.kind == .video ? "mov" : options.imageFormat.fileExtension
+        let fileExtension = item.kind == .video ? "mov" : options.effectiveImageFormat.fileExtension
         let outputURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("hevc-output-\(UUID().uuidString)")
             .appendingPathExtension(fileExtension)
@@ -224,7 +225,7 @@ actor CompressionQueueActor {
             }
 
             let data = image.data
-            let format = options.imageFormat
+            let format = options.effectiveImageFormat
             let quality = options.imageQuality
             let targetURL = outputURL
 
@@ -273,7 +274,8 @@ actor CompressionQueueActor {
         guard state == .serious || state == .critical else { return }
 
         continuation.yield(.queuePaused(.thermal))
-        while !stopRequested {
+        let deadline = Date.now.addingTimeInterval(180)
+        while !stopRequested, Date.now < deadline {
             let currentState = ProcessInfo.processInfo.thermalState
             if currentState == .nominal || currentState == .fair { break }
             try? await Task.sleep(for: .seconds(5))

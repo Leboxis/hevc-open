@@ -57,6 +57,7 @@ struct HEICEncoder: ImageEncoding {
             var scaledProperties = properties
             scaledProperties.removeValue(forKey: kCGImagePropertyPixelWidth as String)
             scaledProperties.removeValue(forKey: kCGImagePropertyPixelHeight as String)
+            scaledProperties[kCGImagePropertyOrientation as String] = 1
             CGImageDestinationAddImage(destination, scaled, scaledProperties as CFDictionary)
         } else {
             CGImageDestinationAddImageFromSource(destination, source, 0, properties as CFDictionary)

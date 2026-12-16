@@ -1,12 +1,12 @@
 import Foundation
 
 enum MediaSortOrder: String, CaseIterable, Identifiable, Sendable {
+    case largest
     case newest
     case oldest
-    case random
-    case largest
     case lastModified
     case biggestSavings
+    case random
 
     var id: String { rawValue }
 
@@ -15,7 +15,7 @@ enum MediaSortOrder: String, CaseIterable, Identifiable, Sendable {
         case .newest: "Plus récents d'abord"
         case .oldest: "Plus anciens d'abord"
         case .random: "Aléatoire"
-        case .largest: "Plus gros d'abord"
+        case .largest: "Plus lourds d'abord"
         case .lastModified: "Dernière modification"
         case .biggestSavings: "Plus d'économies"
         }
@@ -40,13 +40,7 @@ enum MediaSortOrder: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    func sorted(
-        _ items: [MediaItem],
-        preset: CompressionPreset,
-        videoQuality: Double? = nil,
-        imageQuality: Double? = nil,
-        seed: Int = 0
-    ) -> [MediaItem] {
+    func sorted(_ items: [MediaItem], options: CompressionOptions, seed: Int = 0) -> [MediaItem] {
         switch self {
         case .newest:
             return items.sorted { ($0.creationDate ?? .distantPast) > ($1.creationDate ?? .distantPast) }
@@ -66,15 +60,7 @@ enum MediaSortOrder: String, CaseIterable, Identifiable, Sendable {
             }
         case .biggestSavings:
             return items.sorted {
-                $0.estimatedSavings(
-                    using: preset,
-                    videoQuality: videoQuality,
-                    imageQuality: imageQuality
-                ).savingsBytes > $1.estimatedSavings(
-                    using: preset,
-                    videoQuality: videoQuality,
-                    imageQuality: imageQuality
-                ).savingsBytes
+                options.estimate(for: $0).savingsBytes > options.estimate(for: $1).savingsBytes
             }
         }
     }

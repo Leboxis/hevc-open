@@ -25,13 +25,13 @@ struct CompressionSummarySheet: View {
 
     private var deleteButtonTitle: String {
         pendingCount == 1
-            ? "Supprimer la vidéo d'origine"
-            : "Supprimer les \(pendingCount) vidéos d'origine"
+            ? "Supprimer l'original"
+            : "Supprimer les \(pendingCount) originaux"
     }
 
     var body: some View {
         VStack(spacing: 22) {
-            Image(systemName: stats.completedCount > 0 ? "checkmark.circle.fill" : "info.circle.fill")
+            Image(systemName: stats.completedCount > 0 || stats.keptCount > 0 ? "checkmark.circle.fill" : "info.circle.fill")
                 .font(.system(size: 42, weight: .light))
                 .foregroundStyle(stats.completedCount > 0 ? Theme.green : Theme.amber)
 
@@ -48,6 +48,8 @@ struct CompressionSummarySheet: View {
 
             VStack(spacing: 0) {
                 StatRow(title: "Fichiers compressés", value: "\(stats.completedCount)")
+                Divider().overlay(Theme.stroke)
+                StatRow(title: "Déjà optimisés", value: "\(stats.keptCount)", valueColor: stats.keptCount > 0 ? Theme.amber : .white)
                 Divider().overlay(Theme.stroke)
                 StatRow(title: "Échecs", value: "\(stats.failedCount)", valueColor: stats.failedCount > 0 ? Theme.red : .white)
                 Divider().overlay(Theme.stroke)

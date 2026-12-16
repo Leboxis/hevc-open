@@ -53,6 +53,14 @@ final class LockedBox<Value>: @unchecked Sendable {
     }
 }
 
+final class CGImageBox: @unchecked Sendable {
+    let image: CGImage
+
+    init(_ image: CGImage) {
+        self.image = image
+    }
+}
+
 final class ImageBox: @unchecked Sendable {
     let image: UIImage
 

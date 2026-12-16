@@ -246,7 +246,7 @@ struct PhotoLibraryService: Sendable {
     }
 
     private static func videoDescriptor(for identifier: String) async -> VideoDescriptor? {
-        await withTimeout(seconds: 4) {
+        await withTimeout(seconds: 12) {
             await loadVideoDescriptor(for: identifier)
         }
     }
@@ -298,7 +298,7 @@ struct PhotoLibraryService: Sendable {
             }
 
             Task {
-                try? await Task.sleep(for: .milliseconds(2_500))
+                try? await Task.sleep(for: .milliseconds(15_000))
                 if gate.claim() {
                     continuation.resume(returning: nil)
                 }

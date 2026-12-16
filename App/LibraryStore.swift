@@ -40,7 +40,7 @@ final class LibraryStore {
         didSet { UserDefaults.standard.set(lifetimeSavedBytes, forKey: Keys.lifetimeSaved) }
     }
 
-    var sortOrder: MediaSortOrder = .newest {
+    var sortOrder: MediaSortOrder = .largest {
         didSet {
             if sortOrder == .random {
                 sortSeed &+= 1
@@ -91,8 +91,12 @@ final class LibraryStore {
         imageFormat = savedFormat.isAvailable ? savedFormat : .heic
         videoSettings = Self.restore(VideoCompressionSettings.self, forKey: Keys.videoSettings)
             ?? VideoCompressionSettings()
-        photoSettings = Self.restore(PhotoCompressionSettings.self, forKey: Keys.photoSettings)
+        var restoredPhotoSettings = Self.restore(PhotoCompressionSettings.self, forKey: Keys.photoSettings)
             ?? PhotoCompressionSettings()
+        if !restoredPhotoSettings.format.isAvailable {
+            restoredPhotoSettings.format = .heic
+        }
+        photoSettings = restoredPhotoSettings
         lifetimeSavedBytes = UserDefaults.standard.object(forKey: Keys.lifetimeSaved) as? Int64 ?? 0
         eventTask = nil
         eventTask = Task { [weak self] in
@@ -104,37 +108,34 @@ final class LibraryStore {
         CompressionPreset.imageCompressionQuality(for: quality)
     }
 
+    var compressionOptions: CompressionOptions {
+        CompressionOptions(
+            preset: preset,
+            videoQuality: quality,
+            imageQuality: imageQuality,
+            imageFormat: photoSettings.format,
+            maxLongEdge: videoSettings.maxLongEdge,
+            maxFrameRate: videoSettings.maxFrameRate,
+            maxImagePixel: photoSettings.maxPixelSize,
+            keepLivePhoto: photoSettings.keepLivePhoto
+        )
+    }
+
     var isCustomQuality: Bool {
         abs(quality - preset.defaultQuality) > 0.02
     }
 
     var summary: LibrarySummary {
-        LibrarySummary(
-            items: items,
-            preset: preset,
-            videoQuality: quality,
-            imageQuality: imageQuality
-        )
+        LibrarySummary(items: items, options: compressionOptions)
     }
 
     var visibleItems: [MediaItem] {
         let filtered = items.filter { filter.matches($0, albumIdentifiers: albumIdentifiers) }
-        return sortOrder.sorted(
-            filtered,
-            preset: preset,
-            videoQuality: quality,
-            imageQuality: imageQuality,
-            seed: sortSeed
-        )
+        return sortOrder.sorted(filtered, options: compressionOptions, seed: sortSeed)
     }
 
     var visibleSummary: LibrarySummary {
-        LibrarySummary(
-            items: visibleItems,
-            preset: preset,
-            videoQuality: quality,
-            imageQuality: imageQuality
-        )
+        LibrarySummary(items: visibleItems, options: compressionOptions)
     }
 
     var filteredCount: Int { visibleItems.count }
@@ -165,11 +166,7 @@ final class LibraryStore {
     }
 
     func estimate(for item: MediaItem) -> CompressionEstimate {
-        item.estimatedSavings(
-            using: preset,
-            videoQuality: quality,
-            imageQuality: imageQuality
-        )
+        compressionOptions.estimate(for: item)
     }
 
     func selectVideoLevel(_ level: CompressionLevel) {
@@ -301,31 +298,22 @@ final class LibraryStore {
     func startCompression(deleteOriginalsApproved: Bool, items selectedItems: [MediaItem]? = nil) async {
         let base = selectedItems ?? visibleItems
         let candidates = base.filter { item in
-            guard item.byteCount > 0 else { return false }
+            guard item.byteCount > 0, !item.isInCloud else { return false }
             if selectedItems != nil { return true }
-            return estimate(for: item).savingsBytes > 0
+            return estimate(for: item).hasSavings
         }
 
         guard !candidates.isEmpty else {
             errorMessage = selectedItems == nil
                 ? "Il ne reste rien à compresser avec ces réglages."
-                : "Il n'y a rien à compresser ici."
+                : "Cet élément est stocké dans iCloud ou n'a rien à gagner : il n'y a rien à compresser."
             return
         }
 
         let autoDeletesOriginals = replaceOriginals && deleteOriginalsApproved
-        let options = CompressionOptions(
-            preset: preset,
-            videoQuality: quality,
-            imageQuality: imageQuality,
-            replaceOriginals: replaceOriginals,
-            originalsDeletionApproved: autoDeletesOriginals,
-            imageFormat: photoSettings.format,
-            maxLongEdge: videoSettings.maxLongEdge,
-            maxFrameRate: videoSettings.maxFrameRate,
-            maxImagePixel: photoSettings.maxPixelSize,
-            keepLivePhoto: photoSettings.keepLivePhoto
-        )
+        var options = compressionOptions
+        options.replaceOriginals = replaceOriginals
+        options.originalsDeletionApproved = autoDeletesOriginals
 
         let started = await queue.enqueue(items: candidates, options: options)
         if started {
@@ -490,7 +478,7 @@ final class LibraryStore {
                 if currentJob?.id == job.id {
                     currentJob = nil
                 }
-                if job.kind == .video,
+                if case .completed = job.phase,
                    !currentRunDeletesOriginals,
                    let original = items.first(where: { $0.id == job.assetIdentifier }),
                    !pendingDeleteOriginals.contains(where: { $0.id == original.id }) {
@@ -514,7 +502,7 @@ final class LibraryStore {
                 lifetimeSavedBytes += finalStats.savedBytes
                 queuePhase = .finished
                 currentJob = nil
-                showSummary = true
+                showSummary = finalStats.completedCount + finalStats.keptCount + finalStats.failedCount > 0
                 await reload()
             }
         }

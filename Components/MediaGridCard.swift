@@ -13,7 +13,7 @@ struct MediaGridCard: View {
         case .queued, .preparing: return 0
         case .compressing(let progress): return progress
         case .verifying: return 1
-        case .completed, .failed, .cancelled: return nil
+        case .completed, .keptOriginal, .failed, .cancelled: return nil
         }
     }
 

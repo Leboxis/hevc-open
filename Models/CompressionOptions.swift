@@ -76,6 +76,16 @@ struct CompressionOptions: Sendable, Equatable {
     }
 }
 
+extension CompressionOptions {
+    var effectiveImageFormat: ImageFormat {
+        imageFormat.isAvailable ? imageFormat : .heic
+    }
+
+    func estimate(for item: MediaItem) -> CompressionEstimate {
+        CompressionPredictor.estimate(for: item, options: self)
+    }
+}
+
 enum PauseReason: String, Sendable, Equatable {
     case thermal
 }

@@ -18,6 +18,10 @@ struct MediaDetailsSheet: View {
     @State private var position: Double = 0
     @State private var isScrubbing = false
     @State private var capture: CaptureMetadata?
+    @State private var preview: CompressionPreview?
+    @State private var isLoadingPreview = false
+    @State private var dividerFraction = 0.5
+    @State private var showComparison = true
 
     private let ticker = Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()
 
@@ -26,8 +30,28 @@ struct MediaDetailsSheet: View {
         _isFavorite = State(initialValue: item.isFavorite)
     }
 
-    private var estimate: CompressionEstimate {
+    private var predictedEstimate: CompressionEstimate {
         store.estimate(for: item)
+    }
+
+    private var estimate: CompressionEstimate {
+        guard let measured = preview?.measuredBytes else { return predictedEstimate }
+        return CompressionEstimate(
+            sourceBytes: item.byteCount,
+            estimatedBytes: min(measured, item.byteCount)
+        )
+    }
+
+    private var previewKey: String {
+        let options = store.compressionOptions
+        return [
+            item.id,
+            String(format: "%.3f", options.videoQuality),
+            String(format: "%.3f", options.imageQuality),
+            options.effectiveImageFormat.rawValue,
+            options.maxLongEdge.map(String.init) ?? "-",
+            String(options.maxImagePixel)
+        ].joined(separator: "|")
     }
 
     private var title: String {
@@ -41,6 +65,9 @@ struct MediaDetailsSheet: View {
             ScrollView {
                 VStack(spacing: 16) {
                     previewCard
+                    if let preview {
+                        previewCaption(preview)
+                    }
                     estimateCard
                     metadataCard
                     if let coordinate = item.coordinate {
@@ -65,6 +92,9 @@ struct MediaDetailsSheet: View {
         }
         .task {
             await loadPlayer()
+        }
+        .task(id: previewKey) {
+            await loadPreview()
         }
         .onReceive(ticker) { _ in
             refreshPlayback()
@@ -157,13 +187,24 @@ struct MediaDetailsSheet: View {
         .padding(.top, 8)
     }
 
+    private var usesComparison: Bool {
+        preview != nil && (showComparison || !item.isVideo)
+    }
+
     private var previewCard: some View {
-        ZStack(alignment: .topLeading) {
+        ZStack(alignment: .topTrailing) {
             previewSurface
 
             if item.isVideo {
+                HStack {
+                    previewModeToggle
+                }
+                .padding(10)
+            }
+
+            if item.isVideo, !usesComparison {
                 VStack {
-                    Spacer()
+                    Spacer(minLength: 0)
                     playbackControls
                 }
                 .padding(10)
@@ -180,12 +221,74 @@ struct MediaDetailsSheet: View {
 
     @ViewBuilder
     private var previewSurface: some View {
-        if item.isVideo, let player {
+        if usesComparison, let preview {
+            CompressionPreviewSlider(
+                original: preview.original,
+                compressed: preview.compressed,
+                fraction: $dividerFraction
+            )
+        } else if item.isVideo, let player {
             PlayerSurface(player: player)
                 .background(Color.black)
+                .overlay {
+                    if isLoadingPreview {
+                        ProgressView().tint(.white)
+                    }
+                }
         } else {
             MediaThumbnail(identifier: item.id, targetSize: CGSize(width: 900, height: 900))
+                .overlay {
+                    if isLoadingPreview {
+                        ProgressView().tint(.white)
+                    }
+                }
         }
+    }
+
+    private var previewModeToggle: some View {
+        HStack(spacing: 2) {
+            previewModeButton("Aperçu", isOn: showComparison) {
+                showComparison = true
+            }
+            previewModeButton("Lecture", isOn: !showComparison) {
+                showComparison = false
+            }
+        }
+        .padding(3)
+        .background(.ultraThinMaterial, in: Capsule())
+        .overlay(Capsule().stroke(Color.white.opacity(0.12), lineWidth: 1))
+    }
+
+    private func previewModeButton(_ label: String, isOn: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(label)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(isOn ? Theme.background : .white)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(isOn ? Color.white : Color.clear, in: Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func previewCaption(_ preview: CompressionPreview) -> some View {
+        HStack(spacing: 7) {
+            Image(systemName: preview.isMeasured ? "checkmark.seal.fill" : "wand.and.stars")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(preview.isMeasured ? Theme.green : Theme.amber)
+
+            Text(
+                preview.isMeasured
+                    ? "Aperçu encodé avec vos réglages · \(preview.targetLabel)"
+                    : "Cible d'encodage · \(preview.targetLabel)"
+            )
+            .font(.system(size: 11))
+            .foregroundStyle(Theme.secondaryText)
+            .lineLimit(2)
+
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 4)
     }
 
     private var playbackControls: some View {
@@ -279,9 +382,15 @@ struct MediaDetailsSheet: View {
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(Theme.green)
 
-                Text("Économisez \(estimate.savingsPercent)%")
+                Text(estimate.savingsLabel)
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Theme.green)
+                    .foregroundStyle(estimate.hasSavings ? Theme.green : Theme.secondaryText)
+            }
+
+            if preview?.isMeasured == true {
+                Text("Taille mesurée sur cet aperçu")
+                    .font(.caption2)
+                    .foregroundStyle(Theme.tertiaryText)
             }
         }
         .frame(maxWidth: .infinity)
@@ -491,6 +600,14 @@ struct MediaDetailsSheet: View {
     private func loadCaptureMetadata() async {
         guard capture == nil else { return }
         capture = await AppServices.library.captureMetadata(for: item.id)
+    }
+
+    @MainActor
+    private func loadPreview() async {
+        isLoadingPreview = true
+        let options = store.compressionOptions
+        preview = await CompressionPreviewService.shared.preview(for: item, options: options)
+        isLoadingPreview = false
     }
 
     @MainActor

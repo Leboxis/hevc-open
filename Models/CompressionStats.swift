@@ -2,6 +2,7 @@ import Foundation
 
 struct CompressionStats: Sendable, Equatable {
     private(set) var completedCount = 0
+    private(set) var keptCount = 0
     private(set) var failedCount = 0
     private(set) var cancelledCount = 0
     private(set) var sourceBytes: Int64 = 0
@@ -29,6 +30,8 @@ struct CompressionStats: Sendable, Equatable {
             completedCount += 1
             sourceBytes += job.sourceBytes
             outputBytes += max(0, job.sourceBytes - savedBytes)
+        case .keptOriginal:
+            keptCount += 1
         case .failed:
             failedCount += 1
         case .cancelled:
@@ -50,12 +53,7 @@ struct LibrarySummary: Sendable, Equatable {
     let totalBytes: Int64
     let potentialSavingsBytes: Int64
 
-    init(
-        items: [MediaItem],
-        preset: CompressionPreset,
-        videoQuality: Double? = nil,
-        imageQuality: Double? = nil
-    ) {
+    init(items: [MediaItem], options: CompressionOptions) {
         var videos = 0
         var photos = 0
         var total: Int64 = 0
@@ -67,11 +65,7 @@ struct LibrarySummary: Sendable, Equatable {
             case .photo: photos += 1
             }
             total += item.byteCount
-            savings += item.estimatedSavings(
-                using: preset,
-                videoQuality: videoQuality,
-                imageQuality: imageQuality
-            ).savingsBytes
+            savings += options.estimate(for: item).savingsBytes
         }
 
         itemCount = items.count

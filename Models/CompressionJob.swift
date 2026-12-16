@@ -12,6 +12,16 @@ enum CompressionFailure: Error, Hashable, Sendable {
     case encodingFailed(String)
 }
 
+extension CompressionFailure {
+    var keepsOriginal: Bool {
+        switch self {
+        case .outputNotSmaller, .dolbyVision, .unsupportedMedia: true
+        case .assetUnavailable, .sourceUnreadable, .outputMissing, .outputUnreadable,
+             .cancelled, .encodingFailed: false
+        }
+    }
+}
+
 extension CompressionFailure: LocalizedError {
     var errorDescription: String? {
         switch self {
@@ -43,12 +53,13 @@ enum CompressionPhase: Hashable, Sendable {
     case compressing(progress: Double)
     case verifying
     case completed(savedBytes: Int64)
+    case keptOriginal
     case failed(CompressionFailure)
     case cancelled
 
     var isTerminal: Bool {
         switch self {
-        case .completed, .failed, .cancelled: true
+        case .completed, .keptOriginal, .failed, .cancelled: true
         case .queued, .preparing, .compressing, .verifying: false
         }
     }
@@ -57,7 +68,7 @@ enum CompressionPhase: Hashable, Sendable {
         switch self {
         case .queued, .preparing: 0
         case .compressing(let progress): min(max(progress, 0), 1)
-        case .verifying, .completed, .failed, .cancelled: 1
+        case .verifying, .completed, .keptOriginal, .failed, .cancelled: 1
         }
     }
 }

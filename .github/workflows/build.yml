@@ -105,6 +105,8 @@ jobs:
           IPA="$RUNNER_TEMP/HEVCutOpen.ipa"
           SIZE=$(stat -f%z "$IPA")
           TODAY=$(date -u +%Y-%m-%d)
+          MIN_OS=$(grep -E '^ +iOS:' project.yml | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/' || true)
+          if [ -z "$MIN_OS" ]; then MIN_OS="18.0"; fi
           DOWNLOAD_URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/HEVCutOpen.ipa"
 
           if gh release view "$TAG" >/dev/null 2>&1; then
@@ -115,9 +117,9 @@ jobs:
             NOTES=$(git log -1 --pretty=%s)
           fi
 
-          python3 - "$VERSION" "$TODAY" "$DOWNLOAD_URL" "$SIZE" "$NOTES" <<'PY'
+          python3 - "$VERSION" "$TODAY" "$DOWNLOAD_URL" "$SIZE" "$NOTES" "$MIN_OS" <<'PY'
           import json, sys
-          version, today, download_url, size, notes = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4]), sys.argv[5]
+          version, today, download_url, size, notes, min_os = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4]), sys.argv[5], sys.argv[6]
           path = "docs/source.json"
           with open(path, "r", encoding="utf-8") as f:
               data = json.load(f)
@@ -129,6 +131,7 @@ jobs:
               existing["downloadURL"] = download_url
               existing["size"] = size
               existing["localizedDescription"] = notes
+              existing["minOSVersion"] = min_os
           else:
               versions.insert(0, {
                   "version": version,
@@ -136,7 +139,7 @@ jobs:
                   "localizedDescription": notes,
                   "downloadURL": download_url,
                   "size": size,
-                  "minOSVersion": "17.0",
+                  "minOSVersion": min_os,
               })
 
           with open(path, "w", encoding="utf-8") as f:

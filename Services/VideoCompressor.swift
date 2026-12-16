@@ -14,7 +14,8 @@ struct VideoCompressionResult: Sendable {
 
 struct VideoCompressor: Sendable {
     private static let logger = Logger(subsystem: "com.leboxis.hevcutopen", category: "VideoCompressor")
-    private static let flushTimeout: DispatchTimeInterval = .seconds(30)
+    private static let flushTimeout: DispatchTimeInterval = .seconds(600)
+    private static let stallLimit = 60_000
 
     func compress(
         sourceURL: URL,
@@ -87,14 +88,6 @@ struct VideoCompressor: Sendable {
         let height = Int(abs(naturalSize.height).rounded())
         guard width > 1, height > 1 else { throw CompressionFailure.sourceUnreadable }
 
-        var outputWidth = width
-        var outputHeight = height
-        if let maxLongEdge, max(width, height) > maxLongEdge {
-            let factor = Double(maxLongEdge) / Double(max(width, height))
-            outputWidth = max(2, Int((Double(width) * factor).rounded()) & ~1)
-            outputHeight = max(2, Int((Double(height) * factor).rounded()) & ~1)
-        }
-
         let extensions = CMFormatDescriptionGetExtensions(formatDescription) as? [String: Any]
         let bits = (extensions?[kCMFormatDescriptionExtension_BitsPerComponent as String] as? NSNumber)?.intValue ?? 8
         let transfer = extensions?[kCMFormatDescriptionExtension_TransferFunction as String] as? String
@@ -105,15 +98,19 @@ struct VideoCompressor: Sendable {
             ? kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange
             : kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
 
-        let nominalFrameRate = Double(videoTrack.nominalFrameRate)
-        let frameRate = nominalFrameRate > 0 ? min(max(nominalFrameRate, 24), 60) : 30
-        let sourceBitrate = Double(videoTrack.estimatedDataRate)
-        let desiredBitrate = CompressionPreset.videoBitsPerPixel(for: quality)
-            * Double(outputWidth * outputHeight)
-            * frameRate
-            * (isHDR ? 1.25 : 1)
-        let cappedBitrate = sourceBitrate > 0 ? min(desiredBitrate, sourceBitrate * 0.85) : desiredBitrate
-        let targetBitrate = Int(max(500_000, min(150_000_000, cappedBitrate)))
+        let target = CompressionPredictor.videoTarget(
+            pixelWidth: width,
+            pixelHeight: height,
+            nominalFrameRate: Double(videoTrack.nominalFrameRate),
+            isHDR: isHDR,
+            sourceVideoBitrate: Double(videoTrack.estimatedDataRate),
+            quality: quality,
+            maxLongEdge: maxLongEdge
+        )
+        let outputWidth = target.width
+        let outputHeight = target.height
+        let frameRate = target.frameRate
+        let targetBitrate = target.bitrate
 
         let reader = try AVAssetReader(asset: asset)
         let writer = try AVAssetWriter(outputURL: outputURL, fileType: .mov)
@@ -251,7 +248,7 @@ struct VideoCompressor: Sendable {
                     stalledIterations = 0
                 } else {
                     stalledIterations += 1
-                    if stalledIterations > 5_000 {
+                    if stalledIterations > Self.stallLimit {
                         let videoState = videoFinished
                             ? "video finished"
                             : (videoInput.isReadyForMoreMediaData ? "video waiting" : "video input blocked")

@@ -39,7 +39,7 @@ final class ThumbnailLoader {
             }
 
             Task {
-                try? await Task.sleep(for: .milliseconds(3_000))
+                try? await Task.sleep(for: .milliseconds(10_000))
                 if gate.claim() {
                     continuation.resume(returning: nil)
                 }

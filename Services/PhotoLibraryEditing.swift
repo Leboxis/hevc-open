@@ -37,7 +37,7 @@ extension PhotoLibraryService {
             }
 
             Task {
-                try? await Task.sleep(for: .milliseconds(5_000))
+                try? await Task.sleep(for: .milliseconds(30_000))
                 if gate.claim() {
                     continuation.resume(returning: nil)
                 }
@@ -61,7 +61,7 @@ extension PhotoLibraryService {
             }
 
             Task {
-                try? await Task.sleep(for: .milliseconds(2_500))
+                try? await Task.sleep(for: .milliseconds(20_000))
                 if gate.claim() {
                     continuation.resume(returning: nil)
                 }
@@ -214,7 +214,7 @@ extension PhotoLibraryService {
             }
 
             Task {
-                try? await Task.sleep(for: .milliseconds(15_000))
+                try? await Task.sleep(for: .milliseconds(180_000))
                 if gate.claim() {
                     continuation.resume(throwing: CompressionFailure.sourceUnreadable)
                 }
