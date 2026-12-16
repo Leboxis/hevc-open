@@ -217,17 +217,16 @@ final class LibraryStore {
 
     private func startBackgroundVideoEnrichment(for snapshot: [MediaItem]) {
         enrichmentTask?.cancel()
-        enrichmentTask = Task { [weak self, library] in
-            await library.enrichVideoMetadata(for: snapshot) { batch in
-                Task { @MainActor [weak self] in
-                    self?.applyEnrichedBatch(batch)
-                }
+        let library = self.library
+        let onBatch: @Sendable ([MediaItem]) -> Void = { [weak self] batch in
+            Task { @MainActor in
+                self?.applyEnrichedBatch(batch)
             }
-            guard !Task.isCancelled else { return }
-            await MainActor.run { [weak self] in
-                guard let self else { return }
-                self.library.saveCachedItems(self.items)
-            }
+        }
+        enrichmentTask = Task { [weak self] in
+            await library.enrichVideoMetadata(for: snapshot, onBatch: onBatch)
+            guard !Task.isCancelled, let self else { return }
+            self.library.saveCachedItems(self.items)
         }
     }
 
