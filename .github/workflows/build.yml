@@ -36,7 +36,7 @@ jobs:
             exit 0
           fi
 
-          CHANGED=$(git diff --name-only "${TAG}" HEAD -- . | grep -vE '^(docs/|\.github/)' || true)
+          CHANGED=$(git diff --name-only "${TAG}" HEAD -- App Models Services Views Components Resources project.yml || true)
           if [ -n "${CHANGED}" ]; then
             echo "::error::${TAG} is already published but the app changed since it. Bump MARKETING_VERSION in project.yml so this build ships as a new version."
             echo "Changed since ${TAG}:"
