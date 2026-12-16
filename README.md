@@ -22,6 +22,11 @@ open HEVCutOpen.xcodeproj
 
 The unsigned IPA is built by `.github/workflows/build.yml` or `codemagic.yaml`.
 
+Releases are version driven: bump `MARKETING_VERSION` in `project.yml` in the commit that
+ships a new build. The workflow publishes the release and rewrites `docs/source.json` for
+that version. A push that changes the app without a bump fails on purpose instead of
+overwriting the IPA that is already published.
+
 ## Install
 
 SideStore source:

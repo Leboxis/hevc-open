@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths-ignore:
       - 'docs/source.json'
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -17,6 +19,33 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+
+      - name: Check the release version
+        id: release
+        if: github.event_name != 'pull_request'
+        run: |
+          set -euo pipefail
+          VERSION=$(grep 'MARKETING_VERSION:' project.yml | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/')
+          TAG="v${VERSION}"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+          if ! git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null 2>&1; then
+            echo "${TAG} has no release yet, building and publishing it."
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          CHANGED=$(git diff --name-only "${TAG}" HEAD -- . | grep -vE '^(docs/|\.github/)' || true)
+          if [ -n "${CHANGED}" ]; then
+            echo "::error::${TAG} is already published but the app changed since it. Bump MARKETING_VERSION in project.yml so this build ships as a new version."
+            echo "Changed since ${TAG}:"
+            echo "${CHANGED}"
+            exit 1
+          fi
+
+          echo "${TAG} is published and the app is unchanged, nothing to release."
+          echo "publish=false" >> "$GITHUB_OUTPUT"
 
       - name: Toolchain
         run: |
@@ -55,22 +84,24 @@ jobs:
           if-no-files-found: error
 
       - name: Publish GitHub Release and update LiveContainer source.json
+        if: steps.release.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.release.outputs.version }}
+          TAG: ${{ steps.release.outputs.tag }}
         run: |
           set -euo pipefail
-          VERSION=$(grep 'MARKETING_VERSION:' project.yml | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/')
-          TAG="v${VERSION}"
           IPA="$RUNNER_TEMP/HEVCutOpen.ipa"
           SIZE=$(stat -f%z "$IPA")
           TODAY=$(date -u +%Y-%m-%d)
           DOWNLOAD_URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/HEVCutOpen.ipa"
-          NOTES=$(git log -1 --pretty=%s)
 
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$IPA" --clobber
+            NOTES=$(git log -1 --pretty=%s "${TAG}")
           else
             gh release create "$TAG" "$IPA" --title "$TAG" --generate-notes
+            NOTES=$(git log -1 --pretty=%s)
           fi
 
           python3 - "$VERSION" "$TODAY" "$DOWNLOAD_URL" "$SIZE" "$NOTES" <<'PY'
@@ -86,6 +117,7 @@ jobs:
               existing["date"] = today
               existing["downloadURL"] = download_url
               existing["size"] = size
+              existing["localizedDescription"] = notes
           else:
               versions.insert(0, {
                   "version": version,
