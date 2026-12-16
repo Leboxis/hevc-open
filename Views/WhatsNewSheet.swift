@@ -1,0 +1,126 @@
+import SwiftUI
+
+struct ReleaseNotes: Identifiable {
+    let version: String
+    let items: [String]
+
+    var id: String { version }
+}
+
+enum WhatsNew {
+    static var currentVersion: String {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0"
+    }
+
+    static let history: [ReleaseNotes] = [
+        ReleaseNotes(
+            version: "0.4.18",
+            items: [
+                "Écran Quoi de neuf après chaque mise à jour",
+                "Interface traduite en anglais",
+            ]
+        ),
+        ReleaseNotes(
+            version: "0.4.17",
+            items: [
+                "Six niveaux de compression vidéo",
+                "Choix de la cadence 30 ou 60 fps",
+                "Progression visible partout",
+                "Détection de doublons plus fiable",
+            ]
+        ),
+        ReleaseNotes(
+            version: "0.4.16",
+            items: [
+                "Barre de navigation sur tous les écrans",
+                "Veille bloquée pendant la compression",
+            ]
+        ),
+    ]
+}
+
+struct WhatsNewSheet: View {
+    let onDismiss: () -> Void
+
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        ZStack {
+            Theme.background.ignoresSafeArea()
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 28) {
+                    header
+                    releases
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 12)
+                .padding(.bottom, 32)
+            }
+            .scrollIndicators(.hidden)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            Button {
+                dismiss()
+                onDismiss()
+            } label: {
+                Text("Continuer")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 16)
+                    .background(Theme.blue, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 16)
+            .padding(.bottom, 12)
+            .background(Theme.background)
+        }
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Image(systemName: "sparkles")
+                .font(.system(size: 28, weight: .semibold))
+                .foregroundStyle(.white)
+                .glassCircle(size: 56, fill: Theme.purple)
+
+            Text("Quoi de neuf")
+                .font(.system(size: 32, weight: .bold))
+                .tracking(-0.6)
+                .foregroundStyle(.white)
+
+            Text("Version \(WhatsNew.currentVersion)")
+                .font(.subheadline)
+                .foregroundStyle(Theme.secondaryText)
+        }
+    }
+
+    private var releases: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            ForEach(WhatsNew.history) { release in
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(release.version)
+                        .font(.system(size: 15, weight: .bold, design: .monospaced))
+                        .foregroundStyle(Theme.amber)
+
+                    ForEach(release.items, id: \.self) { item in
+                        HStack(alignment: .top, spacing: 10) {
+                            Image(systemName: "checkmark.circle.fill")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(Theme.green)
+                                .padding(.top, 2)
+
+                            Text(LocalizedStringKey(item))
+                                .font(.system(size: 15))
+                                .foregroundStyle(.white.opacity(0.85))
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .surfaceCard(cornerRadius: 18)
+                .padding(16)
+            }
+        }
+    }
+}

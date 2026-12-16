@@ -14,6 +14,8 @@ struct RootView: View {
     @State private var store = LibraryStore()
     @State private var screen: AppScreen = .home
     @Environment(\.scenePhase) private var scenePhase
+    @AppStorage("whatsNewSeenVersion") private var whatsNewSeenVersion = ""
+    @State private var showWhatsNew = false
 
     var body: some View {
         Group {
@@ -34,6 +36,16 @@ struct RootView: View {
         .background(Theme.background.ignoresSafeArea())
         .task {
             await store.bootstrap()
+            if whatsNewSeenVersion != WhatsNew.currentVersion {
+                showWhatsNew = true
+            }
+        }
+        .sheet(isPresented: $showWhatsNew) {
+            WhatsNewSheet {
+                whatsNewSeenVersion = WhatsNew.currentVersion
+            }
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.hidden)
         }
         .onChange(of: store.isCompressing, initial: true) { _, compressing in
             UIApplication.shared.isIdleTimerDisabled = compressing
