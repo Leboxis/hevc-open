@@ -3,6 +3,8 @@ name: Build unsigned IPA
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'docs/source.json'
   workflow_dispatch:
 
 permissions:
@@ -13,6 +15,8 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Toolchain
         run: |
@@ -50,12 +54,58 @@ jobs:
           path: ${{ runner.temp }}/HEVCutOpen.ipa
           if-no-files-found: error
 
-      - name: Upload IPA to GitHub Release if present
+      - name: Publish GitHub Release and update LiveContainer source.json
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          set -euo pipefail
           VERSION=$(grep 'MARKETING_VERSION:' project.yml | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/')
           TAG="v${VERSION}"
+          IPA="$RUNNER_TEMP/HEVCutOpen.ipa"
+          SIZE=$(stat -f%z "$IPA")
+          TODAY=$(date -u +%Y-%m-%d)
+          DOWNLOAD_URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/HEVCutOpen.ipa"
+          NOTES=$(git log -1 --pretty=%s)
+
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$RUNNER_TEMP/HEVCutOpen.ipa" --clobber
+            gh release upload "$TAG" "$IPA" --clobber
+          else
+            gh release create "$TAG" "$IPA" --title "$TAG" --generate-notes
+          fi
+
+          python3 - "$VERSION" "$TODAY" "$DOWNLOAD_URL" "$SIZE" "$NOTES" <<'PY'
+          import json, sys
+          version, today, download_url, size, notes = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4]), sys.argv[5]
+          path = "docs/source.json"
+          with open(path, "r", encoding="utf-8") as f:
+              data = json.load(f)
+
+          versions = data["apps"][0]["versions"]
+          existing = next((v for v in versions if v.get("version") == version), None)
+          if existing:
+              existing["date"] = today
+              existing["downloadURL"] = download_url
+              existing["size"] = size
+          else:
+              versions.insert(0, {
+                  "version": version,
+                  "date": today,
+                  "localizedDescription": notes,
+                  "downloadURL": download_url,
+                  "size": size,
+                  "minOSVersion": "17.0",
+              })
+
+          with open(path, "w", encoding="utf-8") as f:
+              json.dump(data, f, indent=2, ensure_ascii=False)
+              f.write("\n")
+          PY
+
+          if ! git diff --quiet docs/source.json; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add docs/source.json
+            git commit -m "chore: update source.json for ${TAG} [skip ci]"
+            git pull --rebase origin main
+            git push origin HEAD:main
           fi
