@@ -81,6 +81,10 @@ struct MediaItem: Identifiable, Hashable, Codable, Sendable {
     let hasAudio: Bool
     let coordinate: GeoCoordinate?
     let originalFilename: String?
+    let modificationDate: Date?
+    let isLivePhoto: Bool
+    let isScreenshot: Bool
+    let isPanorama: Bool
 
     init(
         id: String,
@@ -98,7 +102,11 @@ struct MediaItem: Identifiable, Hashable, Codable, Sendable {
         hdrFormat: HDRFormat? = nil,
         hasAudio: Bool = false,
         coordinate: GeoCoordinate? = nil,
-        originalFilename: String? = nil
+        originalFilename: String? = nil,
+        modificationDate: Date? = nil,
+        isLivePhoto: Bool = false,
+        isScreenshot: Bool = false,
+        isPanorama: Bool = false
     ) {
         self.id = id
         self.kind = kind
@@ -116,9 +124,20 @@ struct MediaItem: Identifiable, Hashable, Codable, Sendable {
         self.hasAudio = hasAudio
         self.coordinate = coordinate
         self.originalFilename = originalFilename
+        self.modificationDate = modificationDate
+        self.isLivePhoto = isLivePhoto
+        self.isScreenshot = isScreenshot
+        self.isPanorama = isPanorama
     }
 
     var isVideo: Bool { kind == .video }
+
+    var isOptimized: Bool {
+        switch kind {
+        case .video: codec?.isHEVC == true
+        case .photo: UTType(uniformTypeIdentifier)?.conforms(to: .heic) == true
+        }
+    }
 
     var longEdge: Int { max(pixelWidth, pixelHeight) }
 
@@ -204,7 +223,11 @@ struct MediaItem: Identifiable, Hashable, Codable, Sendable {
             hdrFormat: hdrFormat,
             hasAudio: hasAudio,
             coordinate: coordinate,
-            originalFilename: originalFilename
+            originalFilename: originalFilename,
+            modificationDate: modificationDate,
+            isLivePhoto: isLivePhoto,
+            isScreenshot: isScreenshot,
+            isPanorama: isPanorama
         )
     }
 
@@ -232,7 +255,11 @@ struct MediaItem: Identifiable, Hashable, Codable, Sendable {
             hdrFormat: hdrFormat ?? self.hdrFormat,
             hasAudio: hasAudio,
             coordinate: coordinate,
-            originalFilename: originalFilename
+            originalFilename: originalFilename,
+            modificationDate: modificationDate,
+            isLivePhoto: isLivePhoto,
+            isScreenshot: isScreenshot,
+            isPanorama: isPanorama
         )
     }
 }

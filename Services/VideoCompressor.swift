@@ -22,6 +22,8 @@ struct VideoCompressor: Sendable {
         quality: Double,
         creationDate: Date? = nil,
         coordinate: GeoCoordinate? = nil,
+        maxLongEdge: Int? = nil,
+        maxFrameRate: Double? = nil,
         cancellation: CancellationBox,
         progress: @escaping @Sendable (Double) -> Void
     ) async throws -> VideoCompressionResult {
@@ -34,6 +36,8 @@ struct VideoCompressor: Sendable {
                         quality: quality,
                         creationDate: creationDate,
                         coordinate: coordinate,
+                        maxLongEdge: maxLongEdge,
+                        maxFrameRate: maxFrameRate,
                         cancellation: cancellation,
                         progress: progress
                     )
@@ -54,6 +58,8 @@ struct VideoCompressor: Sendable {
         quality: Double,
         creationDate: Date?,
         coordinate: GeoCoordinate?,
+        maxLongEdge: Int?,
+        maxFrameRate: Double?,
         cancellation: CancellationBox,
         progress: @escaping @Sendable (Double) -> Void
     ) throws -> VideoCompressionResult {
@@ -81,6 +87,14 @@ struct VideoCompressor: Sendable {
         let height = Int(abs(naturalSize.height).rounded())
         guard width > 1, height > 1 else { throw CompressionFailure.sourceUnreadable }
 
+        var outputWidth = width
+        var outputHeight = height
+        if let maxLongEdge, max(width, height) > maxLongEdge {
+            let factor = Double(maxLongEdge) / Double(max(width, height))
+            outputWidth = max(2, Int((Double(width) * factor).rounded()) & ~1)
+            outputHeight = max(2, Int((Double(height) * factor).rounded()) & ~1)
+        }
+
         let extensions = CMFormatDescriptionGetExtensions(formatDescription) as? [String: Any]
         let bits = (extensions?[kCMFormatDescriptionExtension_BitsPerComponent as String] as? NSNumber)?.intValue ?? 8
         let transfer = extensions?[kCMFormatDescriptionExtension_TransferFunction as String] as? String
@@ -95,7 +109,7 @@ struct VideoCompressor: Sendable {
         let frameRate = nominalFrameRate > 0 ? min(max(nominalFrameRate, 24), 60) : 30
         let sourceBitrate = Double(videoTrack.estimatedDataRate)
         let desiredBitrate = CompressionPreset.videoBitsPerPixel(for: quality)
-            * Double(width * height)
+            * Double(outputWidth * outputHeight)
             * frameRate
             * (isHDR ? 1.25 : 1)
         let cappedBitrate = sourceBitrate > 0 ? min(desiredBitrate, sourceBitrate * 0.85) : desiredBitrate
@@ -110,10 +124,12 @@ struct VideoCompressor: Sendable {
             coordinate: coordinate
         )
 
-        let videoOutput = AVAssetReaderTrackOutput(
-            track: videoTrack,
-            outputSettings: [kCVPixelBufferPixelFormatTypeKey as String: pixelFormat]
-        )
+        var readerSettings: [String: Any] = [kCVPixelBufferPixelFormatTypeKey as String: pixelFormat]
+        if outputWidth != width || outputHeight != height {
+            readerSettings[kCVPixelBufferWidthKey as String] = outputWidth
+            readerSettings[kCVPixelBufferHeightKey as String] = outputHeight
+        }
+        let videoOutput = AVAssetReaderTrackOutput(track: videoTrack, outputSettings: readerSettings)
         videoOutput.alwaysCopiesSampleData = false
         guard reader.canAdd(videoOutput) else { throw CompressionFailure.encodingFailed("The reader cannot accept the video track.") }
         reader.add(videoOutput)
@@ -130,8 +146,8 @@ struct VideoCompressor: Sendable {
 
         var videoSettings: [String: Any] = [
             AVVideoCodecKey: AVVideoCodecType.hevc,
-            AVVideoWidthKey: width,
-            AVVideoHeightKey: height,
+            AVVideoWidthKey: outputWidth,
+            AVVideoHeightKey: outputHeight,
             AVVideoCompressionPropertiesKey: compressionProperties
         ]
         if let colorProperties = colorProperties(from: formatDescription) {
@@ -161,6 +177,7 @@ struct VideoCompressor: Sendable {
         let duration = asset.duration.seconds
         var videoFinished = false
         var videoAppended = 0
+        var lastAppendedSeconds = -1.0
         var lastProgress = -1.0
         var stalledIterations = 0
 
@@ -176,6 +193,14 @@ struct VideoCompressor: Sendable {
 
                 if !videoFinished, videoInput.isReadyForMoreMediaData {
                     if let sample = videoOutput.copyNextSampleBuffer() {
+                        if let maxFrameRate {
+                            let seconds = CMSampleBufferGetPresentationTimeStamp(sample).seconds
+                            let minimumGap = (1.0 / maxFrameRate) - 0.0005
+                            if lastAppendedSeconds >= 0, seconds - lastAppendedSeconds < minimumGap {
+                                continue
+                            }
+                            lastAppendedSeconds = seconds
+                        }
                         guard videoInput.append(sample) else {
                             throw CompressionFailure.encodingFailed(
                                 writer.error?.localizedDescription ?? "HEVC append failed"

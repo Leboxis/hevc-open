@@ -11,6 +11,8 @@ final class LibraryStore {
         static let quality = "hevc.quality"
         static let replaceOriginals = "hevc.replaceOriginals"
         static let imageFormat = "hevc.imageFormat"
+        static let videoSettings = "hevc.videoSettings"
+        static let photoSettings = "hevc.photoSettings"
     }
 
     var authorization: PhotoAuthorization = .notDetermined
@@ -27,6 +29,12 @@ final class LibraryStore {
     var imageFormat: ImageFormat {
         didSet { UserDefaults.standard.set(imageFormat.rawValue, forKey: Keys.imageFormat) }
     }
+    var videoSettings: VideoCompressionSettings {
+        didSet { Self.persist(videoSettings, forKey: Keys.videoSettings) }
+    }
+    var photoSettings: PhotoCompressionSettings {
+        didSet { Self.persist(photoSettings, forKey: Keys.photoSettings) }
+    }
 
     var selectedTab: MediaTab = .videos {
         didSet {
@@ -35,7 +43,14 @@ final class LibraryStore {
             }
         }
     }
-    var sortOrder: MediaSortOrder = .newest
+    var sortOrder: MediaSortOrder = .newest {
+        didSet {
+            if sortOrder == .random {
+                sortSeed &+= 1
+            }
+        }
+    }
+    private var sortSeed = 0
     var filter: MediaFilter = .all
     var isLoading = false
     var loadedCount = 0
@@ -75,6 +90,10 @@ final class LibraryStore {
         replaceOriginals = UserDefaults.standard.bool(forKey: Keys.replaceOriginals)
         let savedFormat = ImageFormat(rawValue: UserDefaults.standard.string(forKey: Keys.imageFormat) ?? "heic") ?? .heic
         imageFormat = savedFormat.isAvailable ? savedFormat : .heic
+        videoSettings = Self.restore(VideoCompressionSettings.self, forKey: Keys.videoSettings)
+            ?? VideoCompressionSettings()
+        photoSettings = Self.restore(PhotoCompressionSettings.self, forKey: Keys.photoSettings)
+            ?? PhotoCompressionSettings()
         eventTask = nil
         eventTask = Task { [weak self] in
             await self?.observeEvents()
@@ -108,7 +127,8 @@ final class LibraryStore {
             filtered,
             preset: preset,
             videoQuality: quality,
-            imageQuality: imageQuality
+            imageQuality: imageQuality,
+            seed: sortSeed
         )
     }
 
@@ -135,6 +155,23 @@ final class LibraryStore {
             videoQuality: quality,
             imageQuality: imageQuality
         )
+    }
+
+    func selectVideoLevel(_ level: CompressionLevel) {
+        videoSettings.level = level
+        setQuality(level.quality)
+    }
+
+    func selectPhotoLevel(_ level: CompressionLevel) {
+        photoSettings.level = level
+        setQuality(level.quality)
+    }
+
+    func resetCompressionDefaults() {
+        videoSettings = VideoCompressionSettings()
+        photoSettings = PhotoCompressionSettings()
+        imageFormat = .heic
+        selectPreset(.defaultPreset)
     }
 
     func selectPreset(_ newPreset: CompressionPreset) {
@@ -268,7 +305,11 @@ final class LibraryStore {
             imageQuality: imageQuality,
             replaceOriginals: replaceOriginals,
             originalsDeletionApproved: autoDeletesOriginals,
-            imageFormat: imageFormat
+            imageFormat: photoSettings.format,
+            maxLongEdge: videoSettings.maxLongEdge,
+            maxFrameRate: videoSettings.maxFrameRate,
+            maxImagePixel: photoSettings.maxPixelSize,
+            keepLivePhoto: photoSettings.keepLivePhoto
         )
 
         let started = await queue.enqueue(items: candidates, options: options)
@@ -384,6 +425,16 @@ final class LibraryStore {
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+
+    private static func restore<Value: Decodable>(_ type: Value.Type, forKey key: String) -> Value? {
+        guard let data = UserDefaults.standard.data(forKey: key) else { return nil }
+        return try? JSONDecoder().decode(type, from: data)
+    }
+
+    private static func persist<Value: Encodable>(_ value: Value, forKey key: String) {
+        guard let data = try? JSONEncoder().encode(value) else { return }
+        UserDefaults.standard.set(data, forKey: key)
     }
 
     private func observeEvents() async {

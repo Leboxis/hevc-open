@@ -179,6 +179,8 @@ actor CompressionQueueActor {
                 quality: options.videoQuality,
                 creationDate: item.creationDate,
                 coordinate: item.coordinate,
+                maxLongEdge: options.maxLongEdge,
+                maxFrameRate: options.maxFrameRate,
                 cancellation: cancellation,
                 progress: { [continuation, assetIdentifier = item.id] fraction in
                     continuation.yield(.progress(assetIdentifier: assetIdentifier, fraction: fraction))
@@ -212,6 +214,15 @@ actor CompressionQueueActor {
                 throw CompressionFailure.assetUnavailable
             }
 
+            let motion = item.isLivePhoto && options.keepLivePhoto
+                ? await library.livePhotoMotionSource(for: item.id)
+                : nil
+            defer {
+                if let motion, motion.isTemporary {
+                    try? FileManager.default.removeItem(at: motion.url)
+                }
+            }
+
             let data = image.data
             let format = options.imageFormat
             let quality = options.imageQuality
@@ -222,6 +233,7 @@ actor CompressionQueueActor {
                     data: data,
                     format: format,
                     quality: quality,
+                    maxPixelSize: options.maxImagePixel,
                     outputURL: targetURL
                 )
             }.value
@@ -237,7 +249,10 @@ actor CompressionQueueActor {
                 at: outputURL,
                 creationDate: item.creationDate,
                 coordinate: item.coordinate,
-                isFavorite: item.isFavorite
+                isFavorite: item.isFavorite,
+                sourceAssetIdentifier: item.id,
+                originalFilename: item.originalFilename,
+                pairedVideoURL: motion?.url
             )
             await deleteOriginalIfRequested(item: item, options: options)
             return result.outputByteCount

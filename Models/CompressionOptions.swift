@@ -42,6 +42,10 @@ struct CompressionOptions: Sendable, Equatable {
     var replaceOriginals: Bool
     var originalsDeletionApproved: Bool
     var imageFormat: ImageFormat
+    var maxLongEdge: Int?
+    var maxFrameRate: Double?
+    var maxImagePixel: Int
+    var keepLivePhoto: Bool
 
     init(
         preset: CompressionPreset = .defaultPreset,
@@ -49,7 +53,11 @@ struct CompressionOptions: Sendable, Equatable {
         imageQuality: Double? = nil,
         replaceOriginals: Bool = false,
         originalsDeletionApproved: Bool = false,
-        imageFormat: ImageFormat = .heic
+        imageFormat: ImageFormat = .heic,
+        maxLongEdge: Int? = nil,
+        maxFrameRate: Double? = nil,
+        maxImagePixel: Int = .max,
+        keepLivePhoto: Bool = true
     ) {
         let resolvedVideoQuality = min(max(videoQuality ?? preset.defaultQuality, 0.35), 0.9)
         self.preset = preset
@@ -61,6 +69,10 @@ struct CompressionOptions: Sendable, Equatable {
         self.replaceOriginals = replaceOriginals
         self.originalsDeletionApproved = originalsDeletionApproved
         self.imageFormat = imageFormat
+        self.maxLongEdge = maxLongEdge
+        self.maxFrameRate = maxFrameRate
+        self.maxImagePixel = maxImagePixel
+        self.keepLivePhoto = keepLivePhoto
     }
 }
 

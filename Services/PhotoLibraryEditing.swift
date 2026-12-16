@@ -112,7 +112,8 @@ extension PhotoLibraryService {
         coordinate: GeoCoordinate?,
         isFavorite: Bool,
         sourceAssetIdentifier: String? = nil,
-        originalFilename: String? = nil
+        originalFilename: String? = nil,
+        pairedVideoURL: URL? = nil
     ) async throws -> String {
         try await saveResource(
             at: url,
@@ -121,7 +122,8 @@ extension PhotoLibraryService {
             coordinate: coordinate,
             isFavorite: isFavorite,
             sourceAssetIdentifier: sourceAssetIdentifier,
-            originalFilename: originalFilename
+            originalFilename: originalFilename,
+            pairedVideoURL: pairedVideoURL
         )
     }
 
@@ -154,7 +156,8 @@ extension PhotoLibraryService {
         coordinate: GeoCoordinate?,
         isFavorite: Bool,
         sourceAssetIdentifier: String? = nil,
-        originalFilename: String? = nil
+        originalFilename: String? = nil,
+        pairedVideoURL: URL? = nil
     ) async throws -> String {
         let identifierBox = LockedBox<String>()
 
@@ -184,6 +187,11 @@ extension PhotoLibraryService {
                 }
             }
             request.addResource(with: type, fileURL: url, options: options)
+            if let pairedVideoURL, FileManager.default.fileExists(atPath: pairedVideoURL.path) {
+                let motionOptions = PHAssetResourceCreationOptions()
+                motionOptions.shouldMoveFile = true
+                request.addResource(with: .pairedVideo, fileURL: pairedVideoURL, options: motionOptions)
+            }
             identifierBox.value = request.placeholderForCreatedAsset?.localIdentifier
         }
 
@@ -211,6 +219,26 @@ extension PhotoLibraryService {
                     continuation.resume(throwing: CompressionFailure.sourceUnreadable)
                 }
             }
+        }
+    }
+
+    func livePhotoMotionSource(for identifier: String) async -> VideoSource? {
+        let fetchResult = PHAsset.fetchAssets(withLocalIdentifiers: [identifier], options: nil)
+        guard let asset = fetchResult.firstObject else { return nil }
+        let resources = PHAssetResource.assetResources(for: asset)
+        guard let motion = resources.first(where: { $0.type == .pairedVideo }) else { return nil }
+
+        let fileExtension = UTType(motion.uniformTypeIdentifier)?.preferredFilenameExtension ?? "mov"
+        let temporaryURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("hevc-live-\(UUID().uuidString)")
+            .appendingPathExtension(fileExtension)
+
+        do {
+            try await writeResource(motion, to: temporaryURL)
+            return VideoSource(url: temporaryURL, isTemporary: true)
+        } catch {
+            try? FileManager.default.removeItem(at: temporaryURL)
+            return nil
         }
     }
 
