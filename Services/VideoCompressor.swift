@@ -108,7 +108,8 @@ struct VideoCompressor: Sendable {
             isHDR: isHDR,
             sourceVideoBitrate: Double(videoTrack.estimatedDataRate),
             quality: quality,
-            maxLongEdge: maxLongEdge
+            maxLongEdge: maxLongEdge,
+            maxFrameRate: maxFrameRate
         )
         let outputWidth = target.width
         let outputHeight = target.height
@@ -196,30 +197,34 @@ struct VideoCompressor: Sendable {
 
                 if !videoFinished, videoInput.isReadyForMoreMediaData {
                     if let sample = videoOutput.copyNextSampleBuffer() {
+                        var shouldAppend = true
                         if let maxFrameRate {
                             let seconds = CMSampleBufferGetPresentationTimeStamp(sample).seconds
                             let minimumGap = (1.0 / maxFrameRate) - 0.0005
                             if lastAppendedSeconds >= 0, seconds - lastAppendedSeconds < minimumGap {
-                                continue
+                                shouldAppend = false
+                            } else {
+                                lastAppendedSeconds = seconds
                             }
-                            lastAppendedSeconds = seconds
                         }
-                        guard videoInput.append(sample) else {
-                            throw CompressionFailure.encodingFailed(
-                                writer.error?.localizedDescription ?? "HEVC append failed"
-                            )
-                        }
-                        videoAppended += 1
-                        didWork = true
+                        if shouldAppend {
+                            guard videoInput.append(sample) else {
+                                throw CompressionFailure.encodingFailed(
+                                    writer.error?.localizedDescription ?? "HEVC append failed"
+                                )
+                            }
+                            videoAppended += 1
 
-                        if duration > 0 {
-                            let seconds = CMSampleBufferGetPresentationTimeStamp(sample).seconds
-                            let fraction = min(max(seconds / duration, 0), 1)
-                            if fraction - lastProgress >= 0.01 {
-                                lastProgress = fraction
-                                progress(fraction)
+                            if duration > 0 {
+                                let seconds = CMSampleBufferGetPresentationTimeStamp(sample).seconds
+                                let fraction = min(max(seconds / duration, 0), 1)
+                                if fraction - lastProgress >= 0.01 {
+                                    lastProgress = fraction
+                                    progress(fraction)
+                                }
                             }
                         }
+                        didWork = true
                     } else {
                         videoFinished = true
                     }
@@ -285,8 +290,6 @@ struct VideoCompressor: Sendable {
                 throw CompressionFailure.encodingFailed("An audio track produced no samples.")
             }
 
-            progress(1)
-
             videoInput.markAsFinished()
             for pipeline in audioPipelines {
                 pipeline.input.markAsFinished()
@@ -307,6 +310,7 @@ struct VideoCompressor: Sendable {
                 throw CompressionFailure.encodingFailed(writer.error?.localizedDescription ?? "finishWriting")
             }
 
+            progress(1)
             let attributes = try fileManager.attributesOfItem(atPath: outputURL.path)
             let outputBytes = (attributes[.size] as? NSNumber)?.int64Value ?? 0
             guard outputBytes > 0 else { throw CompressionFailure.outputMissing }

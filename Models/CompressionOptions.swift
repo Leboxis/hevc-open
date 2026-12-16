@@ -107,4 +107,9 @@ enum QueuePhase: Sendable, Equatable {
     case running(total: Int)
     case paused(PauseReason)
     case finished
+
+    var isPaused: Bool {
+        if case .paused = self { return true }
+        return false
+    }
 }

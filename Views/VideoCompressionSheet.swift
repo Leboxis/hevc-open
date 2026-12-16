@@ -43,12 +43,31 @@ struct VideoCompressionSheet: View {
     }
 
     private var levelPicker: some View {
-        Picker("Niveau", selection: levelBinding) {
-            ForEach(CompressionLevel.allCases) { level in
-                Text(level.title).tag(level)
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(CompressionLevel.allCases) { level in
+                    let isSelected = settings.level == level
+                    Button {
+                        store.selectVideoLevel(level)
+                    } label: {
+                        Text(level.title)
+                            .font(.subheadline.weight(isSelected ? .semibold : .regular))
+                            .foregroundStyle(isSelected ? Theme.background : Theme.secondaryText)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 9)
+                            .background {
+                                if isSelected {
+                                    Capsule().fill(.white)
+                                } else {
+                                    Capsule().fill(Theme.surfaceElevated)
+                                }
+                            }
+                            .overlay(Capsule().stroke(Theme.stroke, lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                }
             }
         }
-        .pickerStyle(.segmented)
     }
 
     private var parametersCard: some View {
@@ -57,8 +76,27 @@ struct VideoCompressionSheet: View {
             divider
             StatRow(title: "Résolution", value: settings.resolutionLabel)
             divider
-            StatRow(title: "Cadence", value: settings.frameRateLabel)
+
+            HStack {
+                Text("Cadence")
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.secondaryText)
+                Spacer(minLength: 12)
+                Picker("Cadence", selection: frameRateBinding) {
+                    ForEach(FrameRatePreference.allCases) { preference in
+                        Text(preference.title).tag(preference)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .frame(width: 150)
+            }
+            .padding(.vertical, 10)
             divider
+            Text(settings.frameRateLabel)
+                .font(.caption)
+                .foregroundStyle(Theme.tertiaryText)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.bottom, 10)
 
             HStack {
                 Text("Conserver la résolution d'origine")
@@ -76,6 +114,13 @@ struct VideoCompressionSheet: View {
         .surfaceCard(cornerRadius: 22)
     }
 
+    private var frameRateBinding: Binding<FrameRatePreference> {
+        Binding(
+            get: { store.videoSettings.frameRatePreference },
+            set: { store.videoSettings.frameRatePreference = $0 }
+        )
+    }
+
     private var footer: some View {
         Text("S'applique à toutes les vidéos.")
             .font(.caption)
@@ -86,13 +131,6 @@ struct VideoCompressionSheet: View {
         Rectangle()
             .fill(Theme.stroke)
             .frame(height: 1)
-    }
-
-    private var levelBinding: Binding<CompressionLevel> {
-        Binding(
-            get: { store.videoSettings.level },
-            set: { store.selectVideoLevel($0) }
-        )
     }
 
     private var keepResolutionBinding: Binding<Bool> {

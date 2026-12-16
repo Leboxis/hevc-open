@@ -42,12 +42,31 @@ struct PhotoCompressionSheet: View {
     }
 
     private var levelPicker: some View {
-        Picker("Niveau", selection: levelBinding) {
-            ForEach(CompressionLevel.allCases) { level in
-                Text(level.title).tag(level)
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(CompressionLevel.allCases) { level in
+                    let isSelected = settings.level == level
+                    Button {
+                        store.selectPhotoLevel(level)
+                    } label: {
+                        Text(level.title)
+                            .font(.subheadline.weight(isSelected ? .semibold : .regular))
+                            .foregroundStyle(isSelected ? Theme.background : Theme.secondaryText)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 9)
+                            .background {
+                                if isSelected {
+                                    Capsule().fill(.white)
+                                } else {
+                                    Capsule().fill(Theme.surfaceElevated)
+                                }
+                            }
+                            .overlay(Capsule().stroke(Theme.stroke, lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                }
             }
         }
-        .pickerStyle(.segmented)
     }
 
     private var parametersCard: some View {
@@ -110,13 +129,6 @@ struct PhotoCompressionSheet: View {
         Rectangle()
             .fill(Theme.stroke)
             .frame(height: 1)
-    }
-
-    private var levelBinding: Binding<CompressionLevel> {
-        Binding(
-            get: { store.photoSettings.level },
-            set: { store.selectPhotoLevel($0) }
-        )
     }
 
     private var formatBinding: Binding<ImageFormat> {

@@ -94,13 +94,27 @@ struct RootView: View {
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            FloatingTabBar(current: screen) { next in
-                screen = next
+            VStack(spacing: 0) {
+                if store.isCompressing, let job = store.currentJob {
+                    FloatingProgressBar(
+                        item: store.currentItem,
+                        progress: job.phase.progress,
+                        isPaused: store.queuePhase.isPaused,
+                        onStop: {
+                            Task { await store.stopCompression() }
+                        }
+                    )
+                }
+
+                FloatingTabBar(current: screen) { next in
+                    screen = next == screen ? .home : next
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.bottom, 4)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
             }
-            .frame(maxWidth: .infinity)
-            .padding(.bottom, 4)
-            .transition(.move(edge: .bottom).combined(with: .opacity))
         }
         .animation(.easeInOut(duration: 0.18), value: screen)
+        .animation(.easeInOut(duration: 0.18), value: store.isCompressing)
     }
 }

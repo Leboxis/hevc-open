@@ -181,7 +181,8 @@ final class CompressionPreviewService {
                 ? Double(item.byteCount) * 8 / item.duration
                 : 0,
             quality: options.videoQuality,
-            maxLongEdge: options.maxLongEdge
+            maxLongEdge: options.maxLongEdge,
+            maxFrameRate: options.maxFrameRate
         )
 
         let projected = item.duration > 0

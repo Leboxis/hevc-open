@@ -23,7 +23,8 @@ enum CompressionPredictor {
         isHDR: Bool,
         sourceVideoBitrate: Double,
         quality: Double,
-        maxLongEdge: Int?
+        maxLongEdge: Int?,
+        maxFrameRate: Double? = nil
     ) -> VideoTarget {
         var width = max(2, pixelWidth)
         var height = max(2, pixelHeight)
@@ -34,7 +35,8 @@ enum CompressionPredictor {
             height = max(2, Int((Double(height) * factor).rounded()) & ~1)
         }
 
-        let frameRate = nominalFrameRate > 0 ? min(max(nominalFrameRate, 24), 60) : 30
+        let sourceFrameRate = nominalFrameRate > 0 ? min(max(nominalFrameRate, 24), 60) : 30
+        let frameRate = min(sourceFrameRate, maxFrameRate ?? sourceFrameRate)
         let desiredBitrate = CompressionPreset.videoBitsPerPixel(for: quality)
             * Double(width * height)
             * frameRate
@@ -76,7 +78,8 @@ enum CompressionPredictor {
             isHDR: item.hdrFormat != nil,
             sourceVideoBitrate: sourceVideoBitrate,
             quality: options.videoQuality,
-            maxLongEdge: options.maxLongEdge
+            maxLongEdge: options.maxLongEdge,
+            maxFrameRate: options.maxFrameRate
         )
 
         let videoBytes = Double(target.bitrate) / 8 * item.duration

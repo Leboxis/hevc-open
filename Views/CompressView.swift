@@ -95,18 +95,6 @@ struct CompressView: View {
                 loadingOverlay
             }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            if store.isCompressing, let job = store.currentJob {
-                FloatingProgressBar(
-                    item: store.currentItem,
-                    progress: job.phase.progress,
-                    isPaused: isPaused,
-                    onStop: {
-                        Task { await store.stopCompression() }
-                    }
-                )
-            }
-        }
         .sheet(item: $selectedItem) { item in
             MediaDetailsSheet(item: item)
         }
@@ -384,8 +372,7 @@ struct CompressView: View {
     }
 
     private var isPaused: Bool {
-        if case .paused = store.queuePhase { return true }
-        return false
+        store.queuePhase.isPaused
     }
 
     private var emptyState: some View {

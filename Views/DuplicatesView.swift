@@ -95,16 +95,14 @@ struct DuplicatesView: View {
         var bursts: [DuplicateGroup] = []
 
         for group in store.duplicates {
-            if group.kind == .exact {
-                exact.append(group)
-            }
-            if group.kind == .similar, !Self.isBurst(group) {
-                similar.append(group)
-            }
             if Self.isBurst(group) {
                 bursts.append(group)
-            } else {
+            } else if group.kind == .exact {
+                exact.append(group)
+            } else if Self.hasUniformDimensions(group) {
                 near.append(group)
+            } else {
+                similar.append(group)
             }
         }
 
@@ -198,8 +196,12 @@ struct DuplicatesView: View {
                 guard !Task.isCancelled else { return }
                 await store.scanDuplicates()
             }
-            if buckets.exact.isEmpty, !buckets.near.isEmpty {
-                category = .nearDuplicates
+            if buckets.exact.isEmpty {
+                if !buckets.near.isEmpty {
+                    category = .nearDuplicates
+                } else if !buckets.similar.isEmpty {
+                    category = .similar
+                }
             }
         }
     }
@@ -438,6 +440,13 @@ struct DuplicatesView: View {
         guard dates.count >= 2, dates.count == group.items.count else { return false }
         guard let earliest = dates.min(), let latest = dates.max() else { return false }
         return latest.timeIntervalSince(earliest) <= 5
+    }
+
+    static func hasUniformDimensions(_ group: DuplicateGroup) -> Bool {
+        guard let first = group.items.first else { return false }
+        return group.items.allSatisfy {
+            $0.pixelWidth == first.pixelWidth && $0.pixelHeight == first.pixelHeight
+        }
     }
 
     static func sorted(_ groups: [DuplicateGroup], by order: DuplicateSortOrder) -> [DuplicateGroup] {
