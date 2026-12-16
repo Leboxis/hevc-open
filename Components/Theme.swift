@@ -41,16 +41,23 @@ extension View {
         )
     }
 
+    @ViewBuilder
     func glassCircle(size: CGFloat, fill: Color? = nil) -> some View {
-        frame(width: size, height: size)
-            .background {
-                if let fill {
-                    Circle().fill(fill)
-                } else {
-                    Circle().fill(.ultraThinMaterial)
-                }
-            }
-            .overlay(Circle().stroke(Theme.stroke, lineWidth: 1))
+        if let fill {
+            frame(width: size, height: size)
+                .background(Circle().fill(fill))
+                .overlay(Circle().stroke(Theme.stroke, lineWidth: 1))
+        } else {
+            frame(width: size, height: size)
+                .glassEffect(.regular.interactive(), in: Circle())
+        }
+    }
+
+    func glassSurface(cornerRadius: CGFloat = 24) -> some View {
+        glassEffect(
+            .regular,
+            in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        )
     }
 }
 

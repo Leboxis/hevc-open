@@ -27,6 +27,7 @@ struct MediaDetailsSheet: View {
     @State private var isComparisonPlaying = true
     @State private var dividerFraction = 0.5
     @State private var showComparison = true
+    @State private var previewCardWidth: CGFloat = 0
 
     @State private var ticker = Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()
 
@@ -190,8 +191,7 @@ struct MediaDetailsSheet: View {
                 }
                 .padding(.horizontal, 4)
                 .padding(.vertical, 4)
-                .background(.ultraThinMaterial, in: Capsule())
-                .overlay(Capsule().stroke(Color.white.opacity(0.10), lineWidth: 1))
+                .glassEffect(.regular, in: Capsule())
             }
         }
         .padding(.horizontal, 16)
@@ -208,8 +208,8 @@ struct MediaDetailsSheet: View {
     }
 
     private var previewHeight: CGFloat {
-        let width = max(UIScreen.main.bounds.width - 32, 1)
-        let ideal = width / max(previewAspect, 0.4)
+        guard previewCardWidth > 0 else { return 260 }
+        let ideal = previewCardWidth / max(previewAspect, 0.4)
         return min(max(ideal, 240), 460)
     }
 
@@ -234,6 +234,11 @@ struct MediaDetailsSheet: View {
         }
         .frame(height: previewHeight)
         .frame(maxWidth: .infinity)
+        .onGeometryChange(for: CGFloat.self) { proxy in
+            proxy.size.width
+        } action: { width in
+            previewCardWidth = width
+        }
         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 24, style: .continuous)
@@ -310,8 +315,7 @@ struct MediaDetailsSheet: View {
             }
         }
         .padding(3)
-        .background(.ultraThinMaterial, in: Capsule())
-        .overlay(Capsule().stroke(Color.white.opacity(0.12), lineWidth: 1))
+        .glassEffect(.regular.interactive(), in: Capsule())
     }
 
     private func previewModeButton(_ label: String, isOn: Bool, action: @escaping () -> Void) -> some View {
@@ -364,8 +368,7 @@ struct MediaDetailsSheet: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 9)
-            .background(.ultraThinMaterial, in: Capsule())
-            .overlay(Capsule().stroke(Color.white.opacity(0.10), lineWidth: 1))
+            .glassEffect(.regular, in: Capsule())
 
             Button {
                 toggleMute()
@@ -374,8 +377,7 @@ struct MediaDetailsSheet: View {
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(.white)
                     .frame(width: 40, height: 40)
-                    .background(.ultraThinMaterial, in: Circle())
-                    .overlay(Circle().stroke(Color.white.opacity(0.10), lineWidth: 1))
+                    .glassEffect(.regular.interactive(), in: Circle())
             }
             .buttonStyle(.plain)
         }
@@ -825,11 +827,7 @@ private struct GlassCardModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .stroke(Color.white.opacity(0.08), lineWidth: 1)
-            )
+            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
     }
 }
 

@@ -65,7 +65,7 @@ struct CompareView: View {
                     .foregroundStyle(.white)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 7)
-                    .background(.ultraThinMaterial, in: Capsule())
+                    .glassEffect(.regular, in: Capsule())
             }
             .padding(.horizontal, 20)
             .padding(.top, 6)

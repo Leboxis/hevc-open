@@ -460,7 +460,7 @@ struct CompressView: View {
                     .foregroundStyle(Theme.secondaryText)
             }
             .padding(20)
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         }
     }
 

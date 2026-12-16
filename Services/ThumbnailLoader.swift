@@ -17,7 +17,7 @@ final class ThumbnailLoader: @unchecked Sendable {
         cache.totalCostLimit = 48 * 1024 * 1024
         blurCache.countLimit = 24
         blurCache.totalCostLimit = 16 * 1024 * 1024
-        scale = max(UIScreen.main.scale, 2)
+        scale = max(UITraitCollection.current.displayScale, 2)
     }
 
     private func cacheKey(for identifier: String, targetSize: CGSize) -> NSString {

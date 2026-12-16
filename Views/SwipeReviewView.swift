@@ -178,8 +178,7 @@ struct SwipeReviewView: View {
                 }
             }
             .padding(3)
-            .background(.ultraThinMaterial, in: Capsule())
-            .overlay(Capsule().stroke(Theme.stroke, lineWidth: 1))
+            .glassEffect(.regular, in: Capsule())
 
             Menu {
                 Section("Affichage des médias") {
@@ -222,8 +221,7 @@ struct SwipeReviewView: View {
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(.white)
                     .frame(width: 40, height: 40)
-                    .background(.ultraThinMaterial, in: Circle())
-                    .overlay(Circle().stroke(Theme.stroke, lineWidth: 1))
+                    .glassEffect(.regular.interactive(), in: Circle())
             }
         }
         .padding(.horizontal, 16)
@@ -242,8 +240,7 @@ struct SwipeReviewView: View {
                         .font(.system(size: 17, weight: .semibold))
                         .foregroundStyle(.white.opacity(queuedDeleteIDs.isEmpty ? 0.45 : 0.95))
                         .frame(width: 48, height: 48)
-                        .background(.ultraThinMaterial, in: Circle())
-                        .overlay(Circle().stroke(Theme.stroke, lineWidth: 1))
+                        .glassEffect(.regular.interactive(), in: Circle())
 
                     if !queuedDeleteIDs.isEmpty {
                         Text("\(queuedDeleteIDs.count)")
@@ -288,12 +285,11 @@ struct SwipeReviewView: View {
                     .font(.system(size: 21, weight: .semibold))
                     .foregroundStyle(item.isFavorite ? Theme.red : .white.opacity(0.95))
                     .frame(width: 52, height: 52)
-                    .background(.ultraThinMaterial, in: Circle())
-                    .overlay(
-                        Circle().stroke(
-                            item.isFavorite ? Theme.red.opacity(0.5) : Theme.stroke,
-                            lineWidth: 1
-                        )
+                    .glassEffect(
+                        item.isFavorite
+                            ? Glass.regular.tint(Theme.red.opacity(0.55)).interactive()
+                            : Glass.regular.interactive(),
+                        in: Circle()
                     )
             }
             .buttonStyle(.plain)

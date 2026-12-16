@@ -43,18 +43,7 @@ struct FloatingTabBar: View {
             }
         }
         .padding(5)
-        .background(.ultraThinMaterial, in: Capsule())
-        .overlay(
-            Capsule().stroke(
-                LinearGradient(
-                    colors: [Color.white.opacity(0.28), Color.white.opacity(0.08)],
-                    startPoint: .top,
-                    endPoint: .bottom
-                ),
-                lineWidth: 1
-            )
-        )
-        .shadow(color: .black.opacity(0.38), radius: 18, y: 8)
+        .glassEffect(.regular.interactive(), in: Capsule())
         .animation(.snappy(duration: 0.22), value: current)
     }
 }
