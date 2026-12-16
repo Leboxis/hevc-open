@@ -18,6 +18,21 @@ struct MediaGridCard: View {
     }
 
     var body: some View {
+        Color.clear
+            .aspectRatio(1, contentMode: .fit)
+            .overlay { layers }
+            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .stroke(Theme.stroke, lineWidth: 1)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .onTapGesture(perform: onTap)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("\(item.detailSubtitle), \(estimate.savingsLabel)")
+    }
+
+    private var layers: some View {
         ZStack {
             MediaThumbnail(identifier: item.id)
 
@@ -94,16 +109,6 @@ struct MediaGridCard: View {
                 }
             }
         }
-        .aspectRatio(1, contentMode: .fit)
-        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .stroke(Theme.stroke, lineWidth: 1)
-        )
-        .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .onTapGesture(perform: onTap)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(item.detailSubtitle), \(estimate.savingsLabel)")
     }
 
     private var badges: some View {
