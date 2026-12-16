@@ -255,8 +255,8 @@ final class LibraryStore {
 
         guard !candidates.isEmpty else {
             errorMessage = selectedItems == nil
-                ? "There is nothing left to compress with these settings."
-                : "There is nothing to compress here."
+                ? L10n.text("There is nothing left to compress with these settings.")
+                : L10n.text("There is nothing to compress here.")
             return
         }
 
@@ -275,7 +275,7 @@ final class LibraryStore {
             currentRunDeletesOriginals = autoDeletesOriginals
             pendingDeleteOriginals = []
         } else {
-            errorMessage = "A compression is already running."
+            errorMessage = L10n.text("A compression is already running.")
         }
     }
 

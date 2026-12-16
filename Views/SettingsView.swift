@@ -111,7 +111,7 @@ struct SettingsView: View {
                         }
                     }
                     settingsSection("About") {
-                        StatRow(title: "Version", value: "0.3.1")
+                        StatRow(title: "Version", value: AppVersion.short)
                         Divider().overlay(Theme.stroke)
                         StatRow(title: "Engine", value: "HEVC · HEIC · Vision")
                     }
@@ -168,7 +168,7 @@ struct SettingsView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
 
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(video.originalFilename ?? "Video")
+                        Text(video.originalFilename ?? L10n.text("Video"))
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(.white)
                             .lineLimit(1)
@@ -272,7 +272,7 @@ struct SettingsView: View {
         }
     }
 
-    private func featurePill(_ text: String) -> some View {
+    private func featurePill(_ text: LocalizedStringKey) -> some View {
         Text(text)
             .font(.system(size: 9, weight: .semibold))
             .foregroundStyle(Theme.secondaryText)
@@ -283,7 +283,7 @@ struct SettingsView: View {
 
     @ViewBuilder
     private func settingsSection<Content: View>(
-        _ title: String,
+        _ title: LocalizedStringKey,
         @ViewBuilder content: () -> Content
     ) -> some View {
         VStack(alignment: .leading, spacing: 10) {

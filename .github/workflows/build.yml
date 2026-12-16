@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths-ignore:
       - 'docs/source.json'
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -55,6 +57,7 @@ jobs:
           if-no-files-found: error
 
       - name: Publish GitHub Release and update LiveContainer source.json
+        if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |

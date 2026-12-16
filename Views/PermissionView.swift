@@ -88,7 +88,7 @@ struct PermissionView: View {
         }
     }
 
-    private func feature(icon: String, text: String) -> some View {
+    private func feature(icon: String, text: LocalizedStringKey) -> some View {
         HStack(spacing: 12) {
             Image(systemName: icon)
                 .font(.system(size: 14, weight: .semibold))

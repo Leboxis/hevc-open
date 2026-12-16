@@ -46,9 +46,12 @@ struct QualitySlider: View {
         }
         .frame(height: 30)
         .accessibilityElement()
-        .accessibilityLabel("Compression quality")
+        .accessibilityLabel(L10n.text("Compression quality"))
         .accessibilityValue(
-            "\(Int(((value - range.lowerBound) / (range.upperBound - range.lowerBound)) * 100)) percent"
+            L10n.format(
+                "%lld percent",
+                Int(((value - range.lowerBound) / (range.upperBound - range.lowerBound)) * 100)
+            )
         )
         .accessibilityAdjustableAction { direction in
             switch direction {

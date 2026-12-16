@@ -62,10 +62,11 @@ struct CircleIconButton: View {
 }
 
 struct SectionLabel: View {
-    let title: String
+    let title: LocalizedStringKey
 
     var body: some View {
-        Text(title.uppercased())
+        Text(title)
+            .textCase(.uppercase)
             .font(.caption2.weight(.semibold))
             .tracking(1.1)
             .foregroundStyle(Theme.secondaryText)
@@ -73,7 +74,7 @@ struct SectionLabel: View {
 }
 
 struct StatRow: View {
-    let title: String
+    let title: LocalizedStringKey
     let value: String
     var valueColor: Color = .white
 

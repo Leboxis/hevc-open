@@ -12,8 +12,8 @@ struct CompressionSummarySheet: View {
 
     private var deleteButtonTitle: String {
         pendingCount == 1
-            ? "Delete original video"
-            : "Delete \(pendingCount) original videos"
+            ? L10n.text("Delete original video")
+            : L10n.format("Delete %lld original videos", pendingCount)
     }
 
     var body: some View {
@@ -27,7 +27,7 @@ struct CompressionSummarySheet: View {
                     .font(.title3.weight(.semibold))
                     .foregroundStyle(.white)
 
-                Text(stats.savedBytes.formatted(.byteCount(style: .file)) + " saved")
+                Text(L10n.format("%@ saved", stats.savedBytes.formatted(.byteCount(style: .file))))
                     .font(.system(size: 34, weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(stats.savedBytes > 0 ? Theme.green : Theme.secondaryText)

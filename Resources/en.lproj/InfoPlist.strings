@@ -1,0 +1,8 @@
+/* Bundle display name */
+"CFBundleDisplayName" = "HEVCut Open";
+
+/* Photo library read access */
+"NSPhotoLibraryUsageDescription" = "HEVCut Open reads your library on this iPhone to estimate and compress videos and photos. Nothing is uploaded.";
+
+/* Photo library write access */
+"NSPhotoLibraryAddUsageDescription" = "HEVCut Open saves compressed copies back to your photo library. Originals stay untouched until you confirm.";
