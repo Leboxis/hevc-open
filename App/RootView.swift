@@ -2,7 +2,8 @@ import SwiftUI
 
 struct RootView: View {
     @State private var store = LibraryStore()
-    @State private var tab: AppTab = .compress
+    @State private var screen: RootScreen = .home
+    @State private var showDuplicates = false
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
@@ -53,15 +54,33 @@ struct RootView: View {
         ZStack {
             Theme.background.ignoresSafeArea()
 
-            switch tab {
+            switch screen {
+            case .home:
+                HomeView(onOpenCompress: { screen = .compress })
             case .compress:
-                CompressView()
+                CompressView(onClose: { screen = .home })
             case .settings:
-                SettingsView()
+                SettingsView(onClose: { screen = .home })
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            FloatingTabBar(selection: $tab)
+            FloatingActionBar(
+                screen: screen,
+                onDuplicates: { showDuplicates = true },
+                onScreenshots: { openScreenshots() },
+                onCompress: { screen = .compress },
+                onSettings: { screen = .settings }
+            )
         }
+        .fullScreenCover(isPresented: $showDuplicates) {
+            DuplicatesView()
+        }
+    }
+
+    private func openScreenshots() {
+        store.filter = MediaFilter()
+        store.filter.category = .screenshot
+        store.albumIdentifiers = nil
+        screen = .compress
     }
 }

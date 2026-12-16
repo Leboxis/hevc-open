@@ -2,6 +2,8 @@ import SwiftUI
 import UIKit
 
 struct CompressView: View {
+    var onClose: () -> Void = {}
+
     @Environment(LibraryStore.self) private var store
     @Environment(\.openURL) private var openURL
 
@@ -10,7 +12,6 @@ struct CompressView: View {
     @State private var showVideoSettings = false
     @State private var showPhotoSettings = false
     @State private var showDeleteConfirmation = false
-    @State private var showDuplicates = false
 
     var body: some View {
         ZStack {
@@ -76,9 +77,6 @@ struct CompressView: View {
         }
         .sheet(item: $albumTarget) { item in
             AlbumPickerSheet(item: item)
-        }
-        .fullScreenCover(isPresented: $showDuplicates) {
-            DuplicatesView()
         }
         .sheet(isPresented: $showVideoSettings) {
             VideoCompressionSheet()
@@ -148,8 +146,8 @@ struct CompressView: View {
 
     private var navigationBar: some View {
         HStack(spacing: 10) {
-            CircleIconButton(systemName: "trash.fill", size: 40, fill: Theme.red) {
-                showDuplicates = true
+            CircleIconButton(systemName: "chevron.left", size: 40) {
+                onClose()
             }
 
             Text("Compression")

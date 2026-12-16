@@ -172,7 +172,7 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
                 if let onClose {
-                    CircleIconButton(systemName: "xmark", action: onClose)
+                    CircleIconButton(systemName: "chevron.left", size: 40, action: onClose)
                 }
                 Spacer()
             }
