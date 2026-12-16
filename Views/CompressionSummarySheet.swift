@@ -10,6 +10,19 @@ struct CompressionSummarySheet: View {
         store.pendingDeleteOriginals.count
     }
 
+    private var failures: [FailureEntry] {
+        store.failedJobs.compactMap { job in
+            guard case .failed(let failure) = job.phase else { return nil }
+            let name = store.items.first { $0.id == job.assetIdentifier }?.originalFilename
+                ?? (job.kind == .video ? "Video" : "Photo")
+            return FailureEntry(
+                id: job.assetIdentifier,
+                name: name,
+                reason: failure.localizedDescription
+            )
+        }
+    }
+
     private var deleteButtonTitle: String {
         pendingCount == 1
             ? "Delete original video"
@@ -42,6 +55,28 @@ struct CompressionSummarySheet: View {
             }
             .padding(.horizontal, 16)
             .surfaceCard(cornerRadius: 20)
+
+            if !failures.isEmpty {
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(failures, id: \.id) { entry in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(entry.name)
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(.white)
+                                .lineLimit(1)
+
+                            Text(entry.reason)
+                                .font(.caption2)
+                                .foregroundStyle(Theme.secondaryText)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+                .padding(16)
+                .surfaceCard(cornerRadius: 18)
+                .padding(.horizontal, 16)
+            }
 
             VStack(spacing: 10) {
                 if pendingCount > 0 {
@@ -88,7 +123,13 @@ struct CompressionSummarySheet: View {
         }
         .padding(24)
         .background(Theme.background)
-        .presentationDetents([pendingCount > 0 ? .fraction(0.62) : .medium])
+        .presentationDetents([failures.isEmpty ? (pendingCount > 0 ? .fraction(0.62) : .medium) : .large])
         .presentationDragIndicator(.visible)
     }
+}
+
+private struct FailureEntry: Identifiable {
+    let id: String
+    let name: String
+    let reason: String
 }

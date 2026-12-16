@@ -47,6 +47,7 @@ final class LibraryStore {
     var queuePhase: QueuePhase = .idle
     var queueTotal = 0
     var stats = CompressionStats()
+    var failedJobs: [CompressionJob] = []
     var showSummary = false
     var pendingDeleteOriginals: [MediaItem] = []
     private var currentRunDeletesOriginals = false
@@ -394,6 +395,7 @@ final class LibraryStore {
                 activeJobs = [:]
                 currentJob = nil
                 stats = CompressionStats()
+                failedJobs = []
 
             case .jobStarted(let job):
                 activeJobs[job.assetIdentifier] = job

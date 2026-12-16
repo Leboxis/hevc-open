@@ -226,8 +226,21 @@ struct VideoCompressor: Sendable {
                     stalledIterations = 0
                 } else {
                     stalledIterations += 1
-                    if stalledIterations > 15_000 {
-                        throw CompressionFailure.encodingFailed("The encoder stopped responding.")
+                    if stalledIterations > 5_000 {
+                        let videoState = videoFinished
+                            ? "video finished"
+                            : (videoInput.isReadyForMoreMediaData ? "video waiting" : "video input blocked")
+                        let audioState = audioPipelines.isEmpty
+                            ? "no audio"
+                            : audioPipelines
+                                .map { "\($0.input.isReadyForMoreMediaData ? "ready" : "blocked") after \($0.appendedSamples) samples" }
+                                .joined(separator: ", ")
+                        Self.logger.error(
+                            "stalled: \(videoState, privacy: .public); audio \(audioState, privacy: .public); writer \(writer.status.rawValue, privacy: .public); reader \(reader.status.rawValue, privacy: .public)"
+                        )
+                        throw CompressionFailure.encodingFailed(
+                            "The encoder stopped responding (\(videoState), audio \(audioState))."
+                        )
                     }
                     usleep(2_000)
                 }
@@ -290,7 +303,7 @@ struct VideoCompressor: Sendable {
         var pipelines: [TrackPipeline] = []
 
         for track in asset.tracks(withMediaType: .audio) {
-            let hint: CMFormatDescription? = track.formatDescriptions.first.map { $0 as! CMFormatDescription }
+            guard let hint = track.formatDescriptions.first.map({ $0 as! CMFormatDescription }) else { continue }
             let passthroughInput = AVAssetWriterInput(
                 mediaType: .audio,
                 outputSettings: nil,
