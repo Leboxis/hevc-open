@@ -22,6 +22,14 @@
       "screenshots": [],
       "versions": [
         {
+          "version": "0.4.17",
+          "date": "2026-12-16",
+          "localizedDescription": "ci: nouvelle tentative de build",
+          "downloadURL": "https://github.com/Leboxis/hevc-open/releases/download/v0.4.17/HEVCutOpen.ipa",
+          "size": 867396,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "0.4.16",
           "date": "2026-12-16",
           "localizedDescription": "Barre de navigation partout et veille bloquée pendant la compression",
