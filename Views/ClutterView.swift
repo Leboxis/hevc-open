@@ -354,7 +354,7 @@ private struct ClutterGridTile: View, Equatable {
     let onInspect: () -> Void
     let onToggle: () -> Void
 
-    static func == (lhs: ClutterGridTile, rhs: ClutterGridTile) -> Bool {
+    nonisolated static func == (lhs: ClutterGridTile, rhs: ClutterGridTile) -> Bool {
         lhs.itemID == rhs.itemID && lhs.isSelected == rhs.isSelected
     }
 
