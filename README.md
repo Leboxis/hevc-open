@@ -7,6 +7,7 @@ An open-source, 100% on-device HEVC and HEIC compressor for iOS 17+. No account,
 - HEVC hardware encoding with HDR10/HLG and audio passthrough.
 - HEIC photos with EXIF, GPS and orientation preserved.
 - Quality presets, a fine quality slider and live size estimates.
+- Six compression levels plus a 30/60 fps frame rate selector for videos.
 - Actor queue with thermal pause, integrity checks and background processing.
 - Duplicate detection with SHA-256 and Vision.
 - SideStore and LiveContainer ready (unsigned IPA).
