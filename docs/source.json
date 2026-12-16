@@ -22,6 +22,14 @@
       "screenshots": [],
       "versions": [
         {
+          "version": "0.3.6",
+          "date": "2026-12-16",
+          "localizedDescription": "Say why a compression failed",
+          "downloadURL": "https://github.com/Leboxis/hevc-open/releases/download/v0.3.6/HEVCutOpen.ipa",
+          "size": 539087,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "0.3.5",
           "date": "2026-12-16",
           "localizedDescription": "Stop feeding the writer timed metadata tracks",
