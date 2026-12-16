@@ -15,7 +15,7 @@ struct HomeView: View {
     @State private var showNotificationBell = false
 
     private var librarySummary: LibrarySummary {
-        LibrarySummary(items: store.items, options: store.compressionOptions)
+        store.summary
     }
 
     private static let relativeFormatter: RelativeDateTimeFormatter = {
@@ -29,21 +29,22 @@ struct HomeView: View {
         return shots.isEmpty ? Array(store.items.prefix(8)) : shots
     }
 
-    private var clutterBytes: Int64 {
-        screenshotItems.reduce(Int64(0)) { $0 + $1.byteCount }
-    }
-
     private var reviewItems: [MediaItem] {
         store.items.filter { !store.handledIdentifiers.contains($0.id) }
     }
 
     private var topSavers: [MediaItem] {
-        Array(
-            store.items
-                .filter { store.estimate(for: $0).savingsBytes > 0 }
-                .sorted { store.estimate(for: $0).savingsBytes > store.estimate(for: $1).savingsBytes }
-                .prefix(3)
-        )
+        var best: [(savings: Int64, item: MediaItem)] = []
+        for item in store.items {
+            let savings = store.estimate(for: item).savingsBytes
+            guard savings > 0 else { continue }
+            let position = best.firstIndex { $0.savings < savings } ?? best.endIndex
+            best.insert((savings, item), at: position)
+            if best.count > 3 {
+                best.removeLast()
+            }
+        }
+        return best.map { $0.item }
     }
 
     private var isLowStorage: Bool {
@@ -54,16 +55,21 @@ struct HomeView: View {
     var body: some View {
         @Bindable var store = store
 
+        let summary = librarySummary
+        let savers = topSavers
+        let screenshots = screenshotItems
+        let review = reviewItems
+
         ZStack {
             Theme.background.ignoresSafeArea()
 
             ScrollView {
                 VStack(spacing: 14) {
                     header
-                    compressCard
+                    compressCard(summary: summary, savers: savers)
                     duplicatesCard
-                    clutterCard
-                    swipeCard
+                    clutterCard(screenshots: screenshots)
+                    swipeCard(review: review)
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 6)
@@ -255,7 +261,7 @@ struct HomeView: View {
         return Self.relativeFormatter.localizedString(for: date, relativeTo: .now)
     }
 
-    private var compressCard: some View {
+    private func compressCard(summary: LibrarySummary, savers: [MediaItem]) -> some View {
         Button(action: onOpenCompress) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 8) {
@@ -276,7 +282,7 @@ struct HomeView: View {
                     }
                 }
 
-                Text(bytes(librarySummary.potentialSavingsBytes))
+                Text(bytes(summary.potentialSavingsBytes))
                     .font(.system(size: 42, weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(.white)
@@ -288,22 +294,22 @@ struct HomeView: View {
                     .font(.subheadline)
                     .foregroundStyle(Theme.secondaryText)
 
-                HatchedSavingsBar(remainingFraction: remainingFraction)
+                HatchedSavingsBar(remainingFraction: remainingFraction(for: summary))
                     .frame(height: 11)
 
                 HStack {
-                    Text("Après \(bytes(afterBytes))")
+                    Text("Après \(bytes(afterBytes(for: summary)))")
                     Spacer()
-                    Text("Aujourd'hui \(bytes(librarySummary.totalBytes))")
+                    Text("Aujourd'hui \(bytes(summary.totalBytes))")
                 }
                 .font(.caption2.weight(.medium))
                 .monospacedDigit()
                 .foregroundStyle(Theme.tertiaryText)
 
-                if !topSavers.isEmpty {
+                if !savers.isEmpty {
                     HStack(spacing: 8) {
-                        ForEach(topSavers) { item in
-                            MediaThumbnail(identifier: item.id, targetSize: CGSize(width: 260, height: 260))
+                        ForEach(savers) { item in
+                            MediaThumbnail(identifier: item.id, targetSize: CGSize(width: 200, height: 200))
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 98)
                                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -329,15 +335,15 @@ struct HomeView: View {
         .buttonStyle(.plain)
     }
 
-    private var remainingFraction: Double {
-        let total = librarySummary.totalBytes
+    private func remainingFraction(for summary: LibrarySummary) -> Double {
+        let total = summary.totalBytes
         guard total > 0 else { return 0.15 }
-        let saved = min(librarySummary.potentialSavingsBytes, total)
+        let saved = min(summary.potentialSavingsBytes, total)
         return max(0.06, Double(total - saved) / Double(total))
     }
 
-    private var afterBytes: Int64 {
-        max(0, librarySummary.totalBytes - librarySummary.potentialSavingsBytes)
+    private func afterBytes(for summary: LibrarySummary) -> Int64 {
+        max(0, summary.totalBytes - summary.potentialSavingsBytes)
     }
 
     private var duplicatesCard: some View {
@@ -404,7 +410,7 @@ struct HomeView: View {
         }
     }
 
-    private var clutterCard: some View {
+    private func clutterCard(screenshots: [MediaItem]) -> some View {
         Button(action: onOpenClutter) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 7) {
@@ -416,13 +422,13 @@ struct HomeView: View {
                         .foregroundStyle(.white.opacity(0.9))
                 }
 
-                if !screenshotItems.isEmpty {
-                    let topRow = Array(screenshotItems.prefix(4))
-                    let bottomRow = Array(screenshotItems.dropFirst(4).prefix(4))
+                if !screenshots.isEmpty {
+                    let topRow = Array(screenshots.prefix(4))
+                    let bottomRow = Array(screenshots.dropFirst(4).prefix(4))
                     VStack(spacing: 6) {
                         HStack(spacing: 6) {
                             ForEach(topRow) { item in
-                                MediaThumbnail(identifier: item.id, targetSize: CGSize(width: 180, height: 120))
+                                MediaThumbnail(identifier: item.id, targetSize: CGSize(width: 160, height: 120))
                                     .frame(maxWidth: .infinity)
                                     .frame(height: 44)
                                     .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -431,7 +437,7 @@ struct HomeView: View {
                         if !bottomRow.isEmpty {
                             HStack(spacing: 6) {
                                 ForEach(bottomRow) { item in
-                                    MediaThumbnail(identifier: item.id, targetSize: CGSize(width: 180, height: 120))
+                                    MediaThumbnail(identifier: item.id, targetSize: CGSize(width: 160, height: 120))
                                         .frame(maxWidth: .infinity)
                                         .frame(height: 44)
                                         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -441,7 +447,7 @@ struct HomeView: View {
                     }
                 }
 
-                Text(bytes(clutterBytes))
+                Text(bytes(screenshots.reduce(Int64(0)) { $0 + $1.byteCount }))
                     .font(.system(size: 28, weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(.white)
@@ -453,7 +459,7 @@ struct HomeView: View {
         .buttonStyle(.plain)
     }
 
-    private var swipeCard: some View {
+    private func swipeCard(review: [MediaItem]) -> some View {
         Button(action: onOpenSwipe) {
             HStack(alignment: .center, spacing: 12) {
                 VStack(alignment: .leading, spacing: 6) {
@@ -468,7 +474,7 @@ struct HomeView: View {
 
                     Spacer(minLength: 10)
 
-                    Text(reviewItems.count.formatted())
+                    Text(review.count.formatted())
                         .font(.system(size: 28, weight: .bold, design: .rounded))
                         .monospacedDigit()
                         .foregroundStyle(.white)
@@ -481,8 +487,8 @@ struct HomeView: View {
                 Spacer(minLength: 0)
 
                 ZStack {
-                    ForEach(Array(reviewItems.prefix(3).enumerated()), id: \.element.id) { index, item in
-                        MediaThumbnail(identifier: item.id, targetSize: CGSize(width: 200, height: 240))
+                    ForEach(Array(review.prefix(3).enumerated()), id: \.element.id) { index, item in
+                        MediaThumbnail(identifier: item.id, targetSize: CGSize(width: 160, height: 200))
                             .frame(width: 68, height: 88)
                             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                             .overlay(

@@ -7,8 +7,9 @@ struct ComparisonSlider<Before: View, After: View>: View {
     let beforeLabel: String
     let afterLabel: String
 
+    @State private var isDragging = false
+
     private let handleSize: CGFloat = 44
-    private let grabWidth: CGFloat = 64
     private let space = "comparison-slider"
 
     init(
@@ -29,7 +30,8 @@ struct ComparisonSlider<Before: View, After: View>: View {
         GeometryReader { proxy in
             let size = proxy.size
             let width = max(size.width, 1)
-            let x = min(max(fraction.wrappedValue, 0), 1) * width
+            let clamped = min(max(fraction.wrappedValue, 0), 1)
+            let x = clamped * width
 
             ZStack(alignment: .topLeading) {
                 layer(after, size: size)
@@ -47,42 +49,50 @@ struct ComparisonSlider<Before: View, After: View>: View {
                     .shadow(color: .black.opacity(0.45), radius: 5)
 
                 handle
+                    .scaleEffect(isDragging ? 1.12 : 1)
+                    .animation(.snappy(duration: 0.16), value: isDragging)
                     .offset(x: x - handleSize / 2, y: (size.height - handleSize) / 2)
 
-                Color.clear
-                    .frame(width: grabWidth, height: size.height)
-                    .offset(x: x - grabWidth / 2)
-                    .contentShape(Rectangle())
-                    .gesture(
-                        DragGesture(minimumDistance: 0, coordinateSpace: .named(space))
-                            .onChanged { value in
-                                fraction.wrappedValue = min(max(value.location.x / width, 0), 1)
-                            }
-                    )
-
                 labels
+
+                Color.clear
+                    .contentShape(Rectangle())
+                    .simultaneousGesture(dragGesture(width: width))
             }
             .frame(width: size.width, height: size.height)
-            .contentShape(Rectangle())
             .coordinateSpace(.named(space))
             .onTapGesture(coordinateSpace: .named(space)) { point in
                 fraction.wrappedValue = min(max(point.x / width, 0), 1)
             }
             .accessibilityElement()
             .accessibilityLabel("Comparaison avant et après compression")
-            .accessibilityValue("\(Int(min(max(fraction.wrappedValue, 0), 1) * 100)) pour cent d'image d'origine")
+            .accessibilityValue("\(Int(clamped * 100)) pour cent d'image d'origine")
             .accessibilityAdjustableAction { direction in
                 switch direction {
                 case .increment:
-                    fraction.wrappedValue = min(1, fraction.wrappedValue + 0.1)
+                    fraction.wrappedValue = min(1, clamped + 0.1)
                 case .decrement:
-                    fraction.wrappedValue = max(0, fraction.wrappedValue - 0.1)
+                    fraction.wrappedValue = max(0, clamped - 0.1)
                 @unknown default:
                     break
                 }
             }
         }
         .clipped()
+    }
+
+    private func dragGesture(width: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 2, coordinateSpace: .named(space))
+            .onChanged { value in
+                if !isDragging {
+                    guard abs(value.translation.width) >= abs(value.translation.height) else { return }
+                    isDragging = true
+                }
+                fraction.wrappedValue = min(max(value.location.x / width, 0), 1)
+            }
+            .onEnded { _ in
+                isDragging = false
+            }
     }
 
     private func layer<Content: View>(_ content: Content, size: CGSize) -> some View {

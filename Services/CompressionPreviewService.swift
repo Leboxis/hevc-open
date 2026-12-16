@@ -9,6 +9,13 @@ enum CompressionPreviewContent {
     case video(originalURL: URL, compressedURL: URL, clipDuration: Double)
 }
 
+private struct PreviewBox: Sendable {
+    static let displaySize = CGSize(width: 900, height: 900)
+
+    let result: ImageCompressionResult
+    let image: ImageBox
+}
+
 struct CompressionPreview {
     let content: CompressionPreviewContent
     let measuredBytes: Int64?
@@ -74,19 +81,25 @@ final class CompressionPreviewService {
         let quality = options.imageQuality
         let maxPixel = options.maxImagePixel
 
-        let result: ImageCompressionResult? = try? await Task.detached(priority: .userInitiated) {
-            try ImageCompressor().compress(
+        let box: PreviewBox? = await Task.detached(priority: .userInitiated) { () -> PreviewBox? in
+            guard let result = try? ImageCompressor().compress(
                 data: data,
                 format: format,
                 quality: quality,
                 maxPixelSize: maxPixel,
                 outputURL: url
-            )
+            ) else {
+                return nil
+            }
+            guard let compressedData = try? Data(contentsOf: url),
+                  let decoded = UIImage(data: compressedData) else {
+                return nil
+            }
+            let display = await decoded.byPreparingThumbnail(ofSize: PreviewBox.displaySize) ?? decoded
+            return PreviewBox(result: result, image: ImageBox(display))
         }.value
 
-        guard let result,
-              let compressedData = try? Data(contentsOf: url),
-              let compressed = UIImage(data: compressedData),
+        guard let box,
               let original = await ThumbnailLoader.shared.image(
                   for: item.id,
                   targetSize: CGSize(width: 400, height: 400)
@@ -95,10 +108,10 @@ final class CompressionPreviewService {
         }
 
         return CompressionPreview(
-            content: .photo(original: original, compressed: compressed),
-            measuredBytes: result.outputByteCount,
+            content: .photo(original: original.image, compressed: box.image.image),
+            measuredBytes: box.result.outputByteCount,
             measurementNote: "Taille mesurée sur cet aperçu",
-            targetLabel: "\(format.displayName) · \(result.pixelWidth)×\(result.pixelHeight)"
+            targetLabel: "\(format.displayName) · \(box.result.pixelWidth)×\(box.result.pixelHeight)"
         )
     }
 

@@ -53,6 +53,20 @@ struct LibrarySummary: Sendable, Equatable {
     let totalBytes: Int64
     let potentialSavingsBytes: Int64
 
+    init(
+        itemCount: Int,
+        videoCount: Int,
+        photoCount: Int,
+        totalBytes: Int64,
+        potentialSavingsBytes: Int64
+    ) {
+        self.itemCount = itemCount
+        self.videoCount = videoCount
+        self.photoCount = photoCount
+        self.totalBytes = totalBytes
+        self.potentialSavingsBytes = potentialSavingsBytes
+    }
+
     init(items: [MediaItem], options: CompressionOptions) {
         var videos = 0
         var photos = 0

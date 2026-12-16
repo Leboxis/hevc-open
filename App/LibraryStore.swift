@@ -18,7 +18,9 @@ final class LibraryStore {
     }
 
     var authorization: PhotoAuthorization = .notDetermined
-    var items: [MediaItem] = []
+    var items: [MediaItem] = [] {
+        didSet { itemsRevision &+= 1 }
+    }
     var preset: CompressionPreset {
         didSet { UserDefaults.standard.set(preset.id, forKey: Keys.preset) }
     }
@@ -42,8 +44,8 @@ final class LibraryStore {
     }
     var handledIdentifiers: Set<String> {
         didSet {
-            let capped = Array(handledIdentifiers.prefix(4_000))
-            UserDefaults.standard.set(capped, forKey: Keys.handled)
+            handledRevision &+= 1
+            scheduleHandledPersistence()
         }
     }
 
@@ -85,7 +87,29 @@ final class LibraryStore {
     private let duplicatesDetector = AppServices.duplicates
     @ObservationIgnored private var eventTask: Task<Void, Never>?
     @ObservationIgnored private var enrichmentTask: Task<Void, Never>?
+    @ObservationIgnored private var handledPersistenceTask: Task<Void, Never>?
     @ObservationIgnored private var isReloading = false
+
+    @ObservationIgnored private var itemsRevision = 0
+    @ObservationIgnored private var handledRevision = 0
+    @ObservationIgnored private var estimateCache: [String: CompressionEstimate] = [:]
+    @ObservationIgnored private var estimateCacheRevision = -1
+    @ObservationIgnored private var estimateCacheOptions: CompressionOptions?
+    @ObservationIgnored private var summaryCache: LibrarySummary?
+    @ObservationIgnored private var summaryCacheRevision = -1
+    @ObservationIgnored private var summaryCacheOptions: CompressionOptions?
+    @ObservationIgnored private var visibleCache: [MediaItem] = []
+    @ObservationIgnored private var visibleCacheKey: VisibleKey?
+
+    private struct VisibleKey: Equatable {
+        let itemsRevision: Int
+        let handledRevision: Int
+        let order: MediaSortOrder
+        let seed: Int
+        let filter: MediaFilter
+        let albums: Set<String>?
+        let options: CompressionOptions
+    }
 
     init() {
         let savedPreset = UserDefaults.standard.string(forKey: Keys.preset) ?? ""
@@ -135,15 +159,68 @@ final class LibraryStore {
     }
 
     var summary: LibrarySummary {
-        LibrarySummary(items: items, options: compressionOptions)
+        let currentItems = items
+        let options = compressionOptions
+        if summaryCacheRevision == itemsRevision,
+           summaryCacheOptions == options,
+           let summaryCache {
+            return summaryCache
+        }
+        let built = summary(for: currentItems)
+        summaryCache = built
+        summaryCacheRevision = itemsRevision
+        summaryCacheOptions = options
+        return built
+    }
+
+    func summary(for subset: [MediaItem]) -> LibrarySummary {
+        var videos = 0
+        var photos = 0
+        var total: Int64 = 0
+        var savings: Int64 = 0
+
+        for item in subset {
+            switch item.kind {
+            case .video: videos += 1
+            case .photo: photos += 1
+            }
+            total += item.byteCount
+            savings += estimate(for: item).savingsBytes
+        }
+
+        return LibrarySummary(
+            itemCount: subset.count,
+            videoCount: videos,
+            photoCount: photos,
+            totalBytes: total,
+            potentialSavingsBytes: savings
+        )
     }
 
     var visibleItems: [MediaItem] {
-        let filtered = items.filter {
-            !handledIdentifiers.contains($0.id)
+        let currentItems = items
+        let handled = handledIdentifiers
+        let key = VisibleKey(
+            itemsRevision: itemsRevision,
+            handledRevision: handledRevision,
+            order: sortOrder,
+            seed: sortSeed,
+            filter: filter,
+            albums: albumIdentifiers,
+            options: compressionOptions
+        )
+        if key == visibleCacheKey {
+            return visibleCache
+        }
+
+        let filtered = currentItems.filter {
+            !handled.contains($0.id)
                 && filter.matches($0, albumIdentifiers: albumIdentifiers)
         }
-        return sortOrder.sorted(filtered, options: compressionOptions, seed: sortSeed)
+        let sorted = sortOrder.sorted(filtered, options: compressionOptions, seed: sortSeed)
+        visibleCache = sorted
+        visibleCacheKey = key
+        return sorted
     }
 
     var handledCount: Int { handledIdentifiers.count }
@@ -157,7 +234,7 @@ final class LibraryStore {
     }
 
     var visibleSummary: LibrarySummary {
-        LibrarySummary(items: visibleItems, options: compressionOptions)
+        summary(for: visibleItems)
     }
 
     var filteredCount: Int { visibleItems.count }
@@ -188,7 +265,18 @@ final class LibraryStore {
     }
 
     func estimate(for item: MediaItem) -> CompressionEstimate {
-        compressionOptions.estimate(for: item)
+        let options = compressionOptions
+        if estimateCacheRevision != itemsRevision || estimateCacheOptions != options {
+            estimateCache.removeAll(keepingCapacity: true)
+            estimateCacheRevision = itemsRevision
+            estimateCacheOptions = options
+        }
+        if let cached = estimateCache[item.id] {
+            return cached
+        }
+        let value = options.estimate(for: item)
+        estimateCache[item.id] = value
+        return value
     }
 
     func selectVideoLevel(_ level: CompressionLevel) {
@@ -246,7 +334,10 @@ final class LibraryStore {
         guard authorization.canReadLibrary else { return }
 
         if items.isEmpty {
-            let cached = library.loadCachedItems()
+            let service = library
+            let cached = await Task.detached(priority: .userInitiated) {
+                service.loadCachedItems()
+            }.value
             if !cached.isEmpty {
                 items = cached
                 refreshDerivedStats()
@@ -532,6 +623,16 @@ final class LibraryStore {
             items[index] = items[index].settingFavorite(newValue)
         } catch {
             errorMessage = error.localizedDescription
+        }
+    }
+
+    private func scheduleHandledPersistence() {
+        handledPersistenceTask?.cancel()
+        handledPersistenceTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(400))
+            guard let self, !Task.isCancelled else { return }
+            let capped = Array(self.handledIdentifiers.prefix(4_000))
+            UserDefaults.standard.set(capped, forKey: Keys.handled)
         }
     }
 

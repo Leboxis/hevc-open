@@ -29,6 +29,95 @@ struct CompressionSummarySheet: View {
             : "Supprimer les \(pendingCount) originaux"
     }
 
+    private var compressedBytes: Int64 {
+        max(0, stats.sourceBytes - stats.savedBytes)
+    }
+
+    private var savedFraction: Double {
+        guard stats.sourceBytes > 0 else { return 0 }
+        return min(max(Double(stats.savedBytes) / Double(stats.sourceBytes), 0), 1)
+    }
+
+    private var completedJobs: [CompressionJob] {
+        store.activeJobs.values
+            .filter { job in
+                if case .completed = job.phase { return true }
+                return false
+            }
+            .sorted { $0.sourceBytes > $1.sourceBytes }
+    }
+
+    private func mediaName(for job: CompressionJob) -> String {
+        store.items.first { $0.id == job.assetIdentifier }?.originalFilename
+            ?? (job.kind == .video ? "Vidéo" : "Photo")
+    }
+
+    private var sizeComparison: some View {
+        VStack(spacing: 12) {
+            HStack(alignment: .center, spacing: 8) {
+                sizeColumn("Avant", value: stats.sourceBytes, tint: .white)
+
+                Image(systemName: "arrow.right")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Theme.tertiaryText)
+
+                sizeColumn("Après", value: compressedBytes, tint: Theme.green)
+
+                Text("-\(Int((savedFraction * 100).rounded())) %")
+                    .font(.system(size: 11, weight: .bold))
+                    .monospacedDigit()
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+                    .background(Theme.green.opacity(0.85), in: Capsule())
+            }
+
+            GeometryReader { proxy in
+                ZStack(alignment: .leading) {
+                    Capsule()
+                        .fill(Color.white.opacity(0.10))
+                    Capsule()
+                        .fill(Theme.green)
+                        .frame(width: max(6, proxy.size.width * savedFraction))
+                }
+            }
+            .frame(height: 8)
+
+            if let only = completedJobs.first, completedJobs.count == 1 {
+                Text(mediaName(for: only))
+                    .font(.caption)
+                    .foregroundStyle(Theme.secondaryText)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            } else if stats.completedCount > 0 {
+                Text("\(stats.completedCount) fichiers compressés")
+                    .font(.caption)
+                    .monospacedDigit()
+                    .foregroundStyle(Theme.secondaryText)
+            }
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity)
+        .surfaceCard(cornerRadius: 20)
+    }
+
+    private func sizeColumn(_ title: String, value: Int64, tint: Color) -> some View {
+        VStack(spacing: 3) {
+            Text(title.uppercased())
+                .font(.system(size: 10, weight: .semibold))
+                .tracking(0.8)
+                .foregroundStyle(Theme.secondaryText)
+            Text(value.formatted(.byteCount(style: .file)))
+                .font(.system(size: 20, weight: .bold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(tint)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
     var body: some View {
         VStack(spacing: 22) {
             Image(systemName: stats.completedCount > 0 || stats.keptCount > 0 ? "checkmark.circle.fill" : "info.circle.fill")
@@ -44,6 +133,10 @@ struct CompressionSummarySheet: View {
                     .font(.system(size: 34, weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(stats.savedBytes > 0 ? Theme.green : Theme.secondaryText)
+            }
+
+            if stats.sourceBytes > 0 {
+                sizeComparison
             }
 
             VStack(spacing: 0) {
@@ -125,7 +218,7 @@ struct CompressionSummarySheet: View {
         }
         .padding(24)
         .background(Theme.background)
-        .presentationDetents([failures.isEmpty ? (pendingCount > 0 ? .fraction(0.62) : .medium) : .large])
+        .presentationDetents([failures.isEmpty ? (pendingCount > 0 ? .fraction(0.72) : .fraction(0.78)) : .large])
         .presentationDragIndicator(.visible)
     }
 }

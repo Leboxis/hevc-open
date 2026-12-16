@@ -30,7 +30,7 @@ struct MediaThumbnail: View {
                 image = nil
                 let loaded = await ThumbnailLoader.shared.image(for: identifier, targetSize: targetSize)
                 if !Task.isCancelled {
-                    image = loaded
+                    image = loaded?.image
                 }
             }
     }

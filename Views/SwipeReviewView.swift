@@ -18,28 +18,24 @@ struct SwipeReviewView: View {
         return store.visibleItems.filter { !deletedSet.contains($0.id) }
     }
 
-    private var currentItem: MediaItem? {
-        queue.first
-    }
-
-    private var nextItem: MediaItem? {
-        queue.count > 1 ? queue[1] : nil
-    }
-
     private var totalCount: Int {
         store.items.count
     }
 
     var body: some View {
+        let pending = queue
+        let current = pending.first
+        let next = pending.count > 1 ? pending[1] : nil
+
         ZStack {
-            backdrop
+            backdrop(current: current)
 
             VStack(spacing: 14) {
                 navigationBar
 
-                if let item = currentItem {
+                if let item = current {
                     ZStack {
-                        if let next = nextItem {
+                        if let next {
                             SwipeCardContent(
                                 item: next,
                                 reviewedCount: reviewedCount + 1,
@@ -93,12 +89,12 @@ struct SwipeReviewView: View {
     }
 
     @ViewBuilder
-    private var backdrop: some View {
+    private func backdrop(current: MediaItem?) -> some View {
         ZStack {
             Theme.background
 
-            if useBlurredBackground, let item = currentItem {
-                MediaThumbnail(identifier: item.id, targetSize: CGSize(width: 400, height: 700))
+            if useBlurredBackground, let item = current {
+                MediaThumbnail(identifier: item.id, targetSize: CGSize(width: 240, height: 420))
                     .scaleEffect(1.4)
                     .blur(radius: 55)
                     .opacity(0.45)
@@ -452,80 +448,80 @@ private struct SwipeCardContent: View {
     let onToggleFavorite: () -> Void
 
     var body: some View {
-        ZStack {
-            GeometryReader { proxy in
-                MediaThumbnail(
-                    identifier: item.id,
-                    targetSize: CGSize(width: 900, height: 1200),
-                    contentMode: fillCard ? .fill : .fit
-                )
-                .frame(width: proxy.size.width, height: proxy.size.height)
-                .clipped()
-            }
-            .background(Color.black.opacity(0.4))
-
-            LinearGradient(
-                colors: [.black.opacity(0.25), .clear, .clear, .black.opacity(0.75)],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-
-            VStack {
-                HStack {
-                    Spacer()
-                    Text("\(reviewedCount) / \(totalCount)")
-                        .font(.system(size: 12, weight: .semibold))
-                        .monospacedDigit()
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(.black.opacity(0.55), in: Capsule())
+        GeometryReader { proxy in
+            ZStack {
+                if fillCard {
+                    cardImage(contentMode: .fill, size: proxy.size)
+                } else {
+                    cardImage(contentMode: .fill, size: proxy.size)
+                        .blur(radius: 22)
+                        .overlay(Color.black.opacity(0.35))
+                    cardImage(contentMode: .fit, size: proxy.size)
                 }
-                .padding(14)
 
-                Spacer()
+                LinearGradient(
+                    colors: [.black.opacity(0.25), .clear, .clear, .black.opacity(0.75)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
 
-                HStack(alignment: .bottom) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        if let date = item.creationDate {
-                            Text(date.formatted(.dateTime.day().month(.abbreviated).year()))
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(.white)
-                        }
+                VStack {
+                    HStack {
+                        Spacer()
+                        Text("\(reviewedCount) / \(totalCount)")
+                            .font(.system(size: 12, weight: .semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(.black.opacity(0.55), in: Capsule())
+                    }
+                    .padding(14)
 
-                        HStack(spacing: 6) {
-                            Text(item.byteCountLabel)
-                                .font(.caption.weight(.semibold))
-                                .monospacedDigit()
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 9)
-                                .padding(.vertical, 5)
-                                .background(.black.opacity(0.55), in: Capsule())
+                    Spacer()
 
-                            if !item.durationLabel.isEmpty {
-                                Text(item.durationLabel)
+                    HStack(alignment: .bottom) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            if let date = item.creationDate {
+                                Text(date.formatted(.dateTime.day().month(.abbreviated).year()))
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(.white)
+                            }
+
+                            HStack(spacing: 6) {
+                                Text(item.byteCountLabel)
                                     .font(.caption.weight(.semibold))
                                     .monospacedDigit()
                                     .foregroundStyle(.white)
                                     .padding(.horizontal, 9)
                                     .padding(.vertical, 5)
                                     .background(.black.opacity(0.55), in: Capsule())
+
+                                if !item.durationLabel.isEmpty {
+                                    Text(item.durationLabel)
+                                        .font(.caption.weight(.semibold))
+                                        .monospacedDigit()
+                                        .foregroundStyle(.white)
+                                        .padding(.horizontal, 9)
+                                        .padding(.vertical, 5)
+                                        .background(.black.opacity(0.55), in: Capsule())
+                                }
                             }
                         }
-                    }
 
-                    Spacer()
+                        Spacer()
 
-                    Button(action: onToggleFavorite) {
-                        Image(systemName: item.isFavorite ? "heart.fill" : "heart")
-                            .font(.system(size: 17, weight: .semibold))
-                            .foregroundStyle(item.isFavorite ? Theme.red : .white)
-                            .frame(width: 42, height: 42)
-                            .background(.black.opacity(0.45), in: Circle())
+                        Button(action: onToggleFavorite) {
+                            Image(systemName: item.isFavorite ? "heart.fill" : "heart")
+                                .font(.system(size: 17, weight: .semibold))
+                                .foregroundStyle(item.isFavorite ? Theme.red : .white)
+                                .frame(width: 42, height: 42)
+                                .background(.black.opacity(0.45), in: Circle())
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
+                    .padding(16)
                 }
-                .padding(16)
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
@@ -533,5 +529,15 @@ private struct SwipeCardContent: View {
             RoundedRectangle(cornerRadius: 28, style: .continuous)
                 .stroke(Color.white.opacity(0.12), lineWidth: 1)
         )
+    }
+
+    private func cardImage(contentMode: ContentMode, size: CGSize) -> some View {
+        MediaThumbnail(
+            identifier: item.id,
+            targetSize: CGSize(width: 420, height: 560),
+            contentMode: contentMode
+        )
+        .frame(width: size.width, height: size.height)
+        .clipped()
     }
 }

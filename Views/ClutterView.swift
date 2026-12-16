@@ -50,51 +50,76 @@ struct ClutterView: View {
         GridItem(.flexible(), spacing: 8)
     ]
 
-    private var allClutterItems: [MediaItem] {
-        let shots = store.items.filter(\.isScreenshot)
-        return shots.isEmpty ? store.items : shots
+    private struct ClutterSnapshot {
+        let base: [MediaItem]
+        let baseBytes: Int64
+        let byCategory: [ClutterCategory: [MediaItem]]
+        let bytesByCategory: [ClutterCategory: Int64]
     }
 
-    private func items(for cat: ClutterCategory) -> [MediaItem] {
-        switch cat {
-        case .all:
-            return allClutterItems
-        case .screenshots:
-            return store.items.filter(\.isScreenshot)
-        case .recordings:
-            return store.items.filter { $0.isVideo && ($0.originalFilename?.localizedCaseInsensitiveContains("RPReplay") == true || $0.originalFilename?.localizedCaseInsensitiveContains("Screen") == true) }
-        case .social:
-            return allClutterItems.filter { !$0.isVideo && $0.pixelWidth == $0.pixelHeight }
-        case .messaging:
-            return allClutterItems.filter { !$0.isVideo && $0.byteCount < 800_000 }
-        case .other:
-            return allClutterItems.filter { $0.byteCount >= 800_000 }
+    private func makeSnapshot() -> ClutterSnapshot {
+        let screenshots = store.items.filter(\.isScreenshot)
+        let base = screenshots.isEmpty ? store.items : screenshots
+
+        var recordings: [MediaItem] = []
+        for item in store.items where item.isVideo {
+            let name = item.originalFilename?.lowercased() ?? ""
+            if name.contains("rpreplay") || name.contains("screen") {
+                recordings.append(item)
+            }
         }
+
+        var social: [MediaItem] = []
+        var messaging: [MediaItem] = []
+        var other: [MediaItem] = []
+        var baseBytes: Int64 = 0
+
+        for item in base {
+            baseBytes += item.byteCount
+            if item.byteCount >= 800_000 {
+                other.append(item)
+            }
+            guard !item.isVideo else { continue }
+            if item.pixelWidth == item.pixelHeight {
+                social.append(item)
+            }
+            if item.byteCount < 800_000 {
+                messaging.append(item)
+            }
+        }
+
+        let byCategory: [ClutterCategory: [MediaItem]] = [
+            .all: base,
+            .screenshots: screenshots,
+            .recordings: recordings,
+            .social: social,
+            .messaging: messaging,
+            .other: other
+        ]
+
+        var bytesByCategory: [ClutterCategory: Int64] = [:]
+        for (category, items) in byCategory {
+            bytesByCategory[category] = items.reduce(Int64(0)) { $0 + $1.byteCount }
+        }
+
+        return ClutterSnapshot(
+            base: base,
+            baseBytes: baseBytes,
+            byCategory: byCategory,
+            bytesByCategory: bytesByCategory
+        )
     }
 
-    private var visibleItems: [MediaItem] {
-        sortOrder.sorted(items(for: category), options: store.compressionOptions)
-    }
-
-    private var totalBytes: Int64 {
-        allClutterItems.reduce(Int64(0)) { $0 + $1.byteCount }
-    }
-
-    private var visibleBytes: Int64 {
-        visibleItems.reduce(Int64(0)) { $0 + $1.byteCount }
-    }
-
-    private var selectedBytes: Int64 {
-        store.items
+    private func selectedBytes(in snapshot: ClutterSnapshot) -> Int64 {
+        snapshot.base
             .filter { selectedIDs.contains($0.id) }
             .reduce(Int64(0)) { $0 + $1.byteCount }
     }
 
-    private var allVisibleSelected: Bool {
-        !visibleItems.isEmpty && visibleItems.allSatisfy { selectedIDs.contains($0.id) }
-    }
-
     var body: some View {
+        let snapshot = makeSnapshot()
+        let visible = sortOrder.sorted(snapshot.byCategory[category] ?? [], options: store.compressionOptions)
+
         ZStack {
             Theme.background.ignoresSafeArea()
 
@@ -107,21 +132,21 @@ struct ClutterView: View {
                             .font(.system(size: 34, weight: .bold))
                             .tracking(-0.6)
                             .foregroundStyle(.white)
-                        Text("\(bytes(totalBytes)) libérables · \(allClutterItems.count.formatted()) éléments")
+                        Text("\(bytes(snapshot.baseBytes)) libérables · \(snapshot.base.count.formatted()) éléments")
                             .font(.subheadline)
                             .monospacedDigit()
                             .foregroundStyle(Theme.secondaryText)
                     }
                     .padding(.horizontal, 16)
 
-                    categoryPills
+                    categoryPills(snapshot: snapshot)
 
-                    if visibleItems.isEmpty {
+                    if visible.isEmpty {
                         emptyState
                             .padding(.horizontal, 16)
                     } else {
                         LazyVGrid(columns: columns, spacing: 8) {
-                            ForEach(visibleItems) { item in
+                            ForEach(visible) { item in
                                 clutterTile(item)
                             }
                         }
@@ -133,8 +158,8 @@ struct ClutterView: View {
             .scrollIndicators(.hidden)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if !visibleItems.isEmpty {
-                selectionBar
+            if !visible.isEmpty {
+                selectionBar(snapshot: snapshot, visible: visible)
             }
         }
         .sheet(item: $inspectedItem) { item in
@@ -190,12 +215,12 @@ struct ClutterView: View {
         .padding(.top, 8)
     }
 
-    private var categoryPills: some View {
+    private func categoryPills(snapshot: ClutterSnapshot) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 ForEach(ClutterCategory.allCases) { cat in
                     let isSelected = category == cat
-                    let catBytes = items(for: cat).reduce(Int64(0)) { $0 + $1.byteCount }
+                    let catBytes = snapshot.bytesByCategory[cat] ?? 0
                     Button {
                         withAnimation(.easeInOut(duration: 0.18)) {
                             category = cat
@@ -249,8 +274,10 @@ struct ClutterView: View {
         .equatable()
     }
 
-    private var selectionBar: some View {
+    private func selectionBar(snapshot: ClutterSnapshot, visible: [MediaItem]) -> some View {
         let hasSelection = !selectedIDs.isEmpty
+        let visibleBytes = visible.reduce(Int64(0)) { $0 + $1.byteCount }
+        let allVisibleSelected = !visible.isEmpty && visible.allSatisfy { selectedIDs.contains($0.id) }
 
         return HStack(spacing: 12) {
             if hasSelection, let thumbID = selectedIDs.first {
@@ -266,11 +293,11 @@ struct ClutterView: View {
             }
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(hasSelection ? "\(selectedIDs.count) sélectionnés" : "\(visibleItems.count.formatted()) éléments")
+                Text(hasSelection ? "\(selectedIDs.count) sélectionnés" : "\(visible.count.formatted()) éléments")
                     .font(.subheadline.weight(.semibold))
                     .monospacedDigit()
                     .foregroundStyle(.white)
-                Text("Libère \(bytes(hasSelection ? selectedBytes : visibleBytes))")
+                Text("Libère \(bytes(hasSelection ? selectedBytes(in: snapshot) : visibleBytes))")
                     .font(.caption)
                     .monospacedDigit()
                     .foregroundStyle(Theme.secondaryText)
@@ -300,7 +327,7 @@ struct ClutterView: View {
                     if allVisibleSelected {
                         selectedIDs.removeAll()
                     } else {
-                        selectedIDs = Set(visibleItems.map(\.id))
+                        selectedIDs = Set(visible.map(\.id))
                     }
                 } label: {
                     HStack(spacing: 6) {
@@ -360,7 +387,7 @@ private struct ClutterGridTile: View, Equatable {
 
     var body: some View {
         ZStack {
-            MediaThumbnail(identifier: itemID, targetSize: CGSize(width: 260, height: 260))
+            MediaThumbnail(identifier: itemID, targetSize: CGSize(width: 200, height: 200))
                 .frame(maxWidth: .infinity)
                 .frame(height: 116)
                 .clipped()

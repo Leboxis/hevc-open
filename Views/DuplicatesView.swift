@@ -68,62 +68,64 @@ struct DuplicatesView: View {
     @State private var compareGroup: DuplicateGroup?
     @State private var showDeleteConfirmation = false
 
-    private var exactGroups: [DuplicateGroup] {
-        store.duplicates.filter { $0.kind == .exact }
-    }
+    private struct DuplicateBuckets {
+        let exact: [DuplicateGroup]
+        let similar: [DuplicateGroup]
+        let near: [DuplicateGroup]
+        let bursts: [DuplicateGroup]
 
-    private var burstGroups: [DuplicateGroup] {
-        store.duplicates.filter(Self.isBurst)
-    }
+        func groups(for category: DuplicateCategory) -> [DuplicateGroup] {
+            switch category {
+            case .exact: exact
+            case .similar: similar
+            case .nearDuplicates: near
+            case .bursts: bursts
+            }
+        }
 
-    private var similarGroups: [DuplicateGroup] {
-        store.duplicates.filter { $0.kind == .similar && !Self.isBurst($0) }
-    }
-
-    private var nearGroups: [DuplicateGroup] {
-        store.duplicates.filter { !Self.isBurst($0) }
-    }
-
-    private func groups(for cat: DuplicateCategory) -> [DuplicateGroup] {
-        switch cat {
-        case .exact: exactGroups
-        case .similar: similarGroups
-        case .nearDuplicates: nearGroups
-        case .bursts: burstGroups
+        func savings(for category: DuplicateCategory) -> Int64 {
+            groups(for: category).reduce(Int64(0)) { $0 + $1.potentialSavingsBytes }
         }
     }
 
-    private var visibleGroups: [DuplicateGroup] {
-        Self.sorted(groups(for: category), by: sortOrder)
+    private func makeBuckets() -> DuplicateBuckets {
+        var exact: [DuplicateGroup] = []
+        var similar: [DuplicateGroup] = []
+        var near: [DuplicateGroup] = []
+        var bursts: [DuplicateGroup] = []
+
+        for group in store.duplicates {
+            if group.kind == .exact {
+                exact.append(group)
+            }
+            if group.kind == .similar, !Self.isBurst(group) {
+                similar.append(group)
+            }
+            if Self.isBurst(group) {
+                bursts.append(group)
+            } else {
+                near.append(group)
+            }
+        }
+
+        return DuplicateBuckets(exact: exact, similar: similar, near: near, bursts: bursts)
     }
 
-    private var visibleSavings: Int64 {
-        visibleGroups.reduce(Int64(0)) { $0 + $1.potentialSavingsBytes }
-    }
-
-    private var selectedBytes: Int64 {
+    private func selectedBytes() -> Int64 {
         let idSet = store.selectedDuplicateIDs
         return store.items
             .filter { idSet.contains($0.id) }
             .reduce(Int64(0)) { $0 + $1.byteCount }
     }
 
-    private var firstSelectedID: String? {
-        store.selectedDuplicateIDs.first
-    }
-
     private var savingsLabel: String {
         store.duplicateSavings.formatted(.byteCount(style: .file))
     }
 
-    private var allVisibleSelected: Bool {
-        !visibleGroups.isEmpty
-            && visibleGroups.allSatisfy { group in
-                !group.defaultSelection.isDisjoint(with: store.selectedDuplicateIDs)
-            }
-    }
-
     var body: some View {
+        let buckets = makeBuckets()
+        let visible = Self.sorted(buckets.groups(for: category), by: sortOrder)
+
         ZStack {
             Theme.background.ignoresSafeArea()
 
@@ -143,19 +145,19 @@ struct DuplicatesView: View {
                     }
                     .padding(.horizontal, 16)
 
-                    categoryPills
+                    categoryPills(buckets: buckets)
 
                     if store.isScanningDuplicates {
                         scanningCard
                             .padding(.horizontal, 16)
                     }
 
-                    if visibleGroups.isEmpty, !store.isScanningDuplicates {
+                    if visible.isEmpty, !store.isScanningDuplicates {
                         emptyCard
                             .padding(.horizontal, 16)
                     }
 
-                    ForEach(visibleGroups) { group in
+                    ForEach(visible) { group in
                         DuplicateGroupCard(
                             group: group,
                             selected: store.selectedDuplicateIDs,
@@ -172,7 +174,7 @@ struct DuplicatesView: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if !store.duplicates.isEmpty {
-                selectionBar
+                selectionBar(visible: visible)
             }
         }
         .fullScreenCover(item: $compareGroup) { group in
@@ -194,7 +196,7 @@ struct DuplicatesView: View {
             if !store.hasScannedDuplicates, !store.isScanningDuplicates, store.items.count > 1 {
                 await store.scanDuplicates()
             }
-            if exactGroups.isEmpty, !nearGroups.isEmpty {
+            if buckets.exact.isEmpty, !buckets.near.isEmpty {
                 category = .nearDuplicates
             }
         }
@@ -240,12 +242,11 @@ struct DuplicatesView: View {
         .padding(.top, 8)
     }
 
-    private var categoryPills: some View {
+    private func categoryPills(buckets: DuplicateBuckets) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 ForEach(DuplicateCategory.allCases) { cat in
-                    let savings = groups(for: cat).reduce(Int64(0)) { $0 + $1.potentialSavingsBytes }
-                    categoryPill(cat, savings: savings)
+                    categoryPill(cat, savings: buckets.savings(for: cat))
                 }
             }
             .padding(.horizontal, 16)
@@ -327,8 +328,14 @@ struct DuplicatesView: View {
         .surfaceCard(cornerRadius: 20)
     }
 
-    private var selectionBar: some View {
+    private func selectionBar(visible: [DuplicateGroup]) -> some View {
         let hasSelection = !store.selectedDuplicateIDs.isEmpty
+        let visibleSavings = visible.reduce(Int64(0)) { $0 + $1.potentialSavingsBytes }
+        let allVisibleSelected = !visible.isEmpty
+            && visible.allSatisfy { group in
+                !group.defaultSelection.isDisjoint(with: store.selectedDuplicateIDs)
+            }
+        let firstSelectedID = store.selectedDuplicateIDs.first
 
         return HStack(spacing: 12) {
             if hasSelection, let thumbID = firstSelectedID {
@@ -344,11 +351,11 @@ struct DuplicatesView: View {
             }
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(hasSelection ? "\(store.selectedDuplicateIDs.count) sélectionnés" : "\(visibleGroups.count) groupes")
+                Text(hasSelection ? "\(store.selectedDuplicateIDs.count) sélectionnés" : "\(visible.count) groupes")
                     .font(.subheadline.weight(.semibold))
                     .monospacedDigit()
                     .foregroundStyle(.white)
-                Text("Libère \((hasSelection ? selectedBytes : visibleSavings).formatted(.byteCount(style: .file)))")
+                Text("Libère \((hasSelection ? selectedBytes() : visibleSavings).formatted(.byteCount(style: .file)))")
                     .font(.caption)
                     .monospacedDigit()
                     .foregroundStyle(Theme.secondaryText)
@@ -375,7 +382,7 @@ struct DuplicatesView: View {
                 .buttonStyle(.plain)
             } else {
                 Button {
-                    toggleAllVisible()
+                    toggleAllVisible(visible)
                 } label: {
                     HStack(spacing: 6) {
                         Image(systemName: "checkmark")
@@ -409,13 +416,16 @@ struct DuplicatesView: View {
         }
     }
 
-    private func toggleAllVisible() {
-        if allVisibleSelected {
-            visibleGroups.forEach { group in
+    private func toggleAllVisible(_ visible: [DuplicateGroup]) {
+        let allSelected = !visible.isEmpty
+            && visible.allSatisfy { !$0.defaultSelection.isDisjoint(with: store.selectedDuplicateIDs) }
+
+        if allSelected {
+            visible.forEach { group in
                 store.selectedDuplicateIDs.subtract(group.defaultSelection)
             }
         } else {
-            visibleGroups.forEach { group in
+            visible.forEach { group in
                 store.selectedDuplicateIDs.formUnion(group.defaultSelection)
             }
         }
@@ -535,7 +545,7 @@ private struct DuplicateGroupCard: View {
             onToggleItem(item.id)
         } label: {
             ZStack(alignment: .topTrailing) {
-                MediaThumbnail(identifier: item.id, targetSize: CGSize(width: 240, height: 240))
+                MediaThumbnail(identifier: item.id, targetSize: CGSize(width: 150, height: 150))
                     .frame(width: 92, height: 92)
                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                     .overlay {

@@ -26,6 +26,8 @@ struct CompressView: View {
     }
 
     var body: some View {
+        let items = displayedItems
+
         ZStack {
             Theme.background.ignoresSafeArea()
 
@@ -40,7 +42,7 @@ struct CompressView: View {
                         .padding(.horizontal, 16)
 
                     HeroSavingsCard(
-                        summary: LibrarySummary(items: displayedItems, options: store.compressionOptions),
+                        summary: store.summary(for: items),
                         isRunning: store.isCompressing,
                         isPaused: isPaused,
                         action: handlePrimary
@@ -48,7 +50,7 @@ struct CompressView: View {
                     .padding(.horizontal, 16)
 
                     if store.filter.isActive || hideOptimized {
-                        activeFilterRow
+                        activeFilterRow(count: items.count)
                             .padding(.horizontal, 16)
                     }
 
@@ -57,18 +59,18 @@ struct CompressView: View {
                             .padding(.horizontal, 16)
                     }
 
-                    if displayedItems.isEmpty {
+                    if items.isEmpty {
                         emptyState
                             .padding(.horizontal, 16)
                     } else {
                         LazyVGrid(columns: gridColumns, spacing: 10) {
-                            ForEach(displayedItems) { item in
+                            ForEach(items) { item in
                                 CompressGridTile(
                                     item: item,
                                     estimate: store.estimate(for: item),
-                                    job: store.activeJobs[item.id],
                                     onTap: { selectedItem = item }
                                 )
+                                .equatable()
                             }
                         }
                         .padding(.horizontal, 16)
@@ -326,7 +328,7 @@ struct CompressView: View {
         Binding(get: { store.filter.exclusion }, set: { store.filter.exclusion = $0 })
     }
 
-    private var activeFilterRow: some View {
+    private func activeFilterRow(count: Int) -> some View {
         HStack(spacing: 8) {
             Image(systemName: "line.3.horizontal.decrease.circle.fill")
                 .font(.system(size: 13, weight: .semibold))
@@ -339,7 +341,7 @@ struct CompressView: View {
 
             Spacer(minLength: 6)
 
-            Text("\(displayedItems.count)")
+            Text("\(count)")
                 .font(.caption.weight(.semibold))
                 .monospacedDigit()
                 .foregroundStyle(.white)
@@ -472,16 +474,31 @@ struct CompressView: View {
     }
 }
 
-private struct CompressGridTile: View {
+private struct CompressGridTile: View, Equatable {
     let item: MediaItem
     let estimate: CompressionEstimate
-    let job: CompressionJob?
     let onTap: () -> Void
+
+    @Environment(LibraryStore.self) private var store
+
+    nonisolated static func == (lhs: CompressGridTile, rhs: CompressGridTile) -> Bool {
+        lhs.item.id == rhs.item.id
+            && lhs.item.byteCount == rhs.item.byteCount
+            && lhs.estimate == rhs.estimate
+    }
+
+    private var compressionProgress: Double? {
+        guard let job = store.activeJobs[item.id] else { return nil }
+        if case .compressing(let progress) = job.phase {
+            return progress
+        }
+        return nil
+    }
 
     var body: some View {
         Button(action: onTap) {
             ZStack {
-                MediaThumbnail(identifier: item.id, targetSize: CGSize(width: 400, height: 400))
+                MediaThumbnail(identifier: item.id, targetSize: CGSize(width: 220, height: 220))
                     .frame(maxWidth: .infinity)
                     .frame(height: 174)
                     .clipped()
@@ -538,10 +555,10 @@ private struct CompressGridTile: View {
                     .padding(.bottom, 10)
                 }
 
-                if let job, case .compressing(let progress) = job.phase {
+                if let compressionProgress {
                     ZStack {
                         Color.black.opacity(0.55)
-                        ProgressView(value: progress)
+                        ProgressView(value: compressionProgress)
                             .progressViewStyle(.circular)
                             .tint(Theme.green)
                     }

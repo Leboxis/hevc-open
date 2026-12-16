@@ -17,6 +17,7 @@ struct DuplicateGroup: Identifiable, Hashable, Sendable {
     let kind: DuplicateKind
     let items: [MediaItem]
     let potentialSavingsBytes: Int64
+    let defaultSelection: Set<String>
 
     init(
         id: UUID = UUID(),
@@ -28,14 +29,11 @@ struct DuplicateGroup: Identifiable, Hashable, Sendable {
         self.kind = kind
         self.items = items
         self.potentialSavingsBytes = potentialSavingsBytes
+        self.defaultSelection = Set(items.dropFirst().map(\.id))
     }
 
     var savingsLabel: String {
         potentialSavingsBytes.formatted(.byteCount(style: .file))
-    }
-
-    var defaultSelection: Set<String> {
-        Set(items.dropFirst().map(\.id))
     }
 
     var title: String {

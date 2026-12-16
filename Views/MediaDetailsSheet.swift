@@ -2,6 +2,7 @@ import AVFoundation
 import Combine
 import MapKit
 import SwiftUI
+import UIKit
 
 struct MediaDetailsSheet: View {
     let item: MediaItem
@@ -27,7 +28,7 @@ struct MediaDetailsSheet: View {
     @State private var dividerFraction = 0.5
     @State private var showComparison = true
 
-    private let ticker = Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()
+    @State private var ticker = Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()
 
     init(item: MediaItem) {
         self.item = item
@@ -99,6 +100,8 @@ struct MediaDetailsSheet: View {
             await loadPlayer()
         }
         .task(id: previewKey) {
+            try? await Task.sleep(for: .milliseconds(320))
+            guard !Task.isCancelled else { return }
             await loadPreview()
         }
         .onReceive(ticker) { _ in
@@ -133,7 +136,7 @@ struct MediaDetailsSheet: View {
         ZStack {
             Theme.background
 
-            MediaThumbnail(identifier: item.id, targetSize: CGSize(width: 700, height: 1400))
+            MediaThumbnail(identifier: item.id, targetSize: CGSize(width: 300, height: 600))
                 .scaleEffect(1.5)
                 .blur(radius: 60)
                 .opacity(0.55)
@@ -198,6 +201,17 @@ struct MediaDetailsSheet: View {
         preview != nil && (showComparison || !item.isVideo)
     }
 
+    private var previewAspect: CGFloat {
+        guard item.pixelWidth > 0, item.pixelHeight > 0 else { return 3.0 / 4.0 }
+        return CGFloat(item.pixelWidth) / CGFloat(item.pixelHeight)
+    }
+
+    private var previewHeight: CGFloat {
+        let width = max(UIScreen.main.bounds.width - 32, 1)
+        let ideal = width / max(previewAspect, 0.4)
+        return min(max(ideal, 240), 460)
+    }
+
     private var previewCard: some View {
         ZStack(alignment: .topTrailing) {
             previewSurface
@@ -217,7 +231,7 @@ struct MediaDetailsSheet: View {
                 .padding(10)
             }
         }
-        .frame(height: 260)
+        .frame(height: previewHeight)
         .frame(maxWidth: .infinity)
         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
         .overlay(
@@ -239,7 +253,7 @@ struct MediaDetailsSheet: View {
                     }
                 }
         } else {
-            MediaThumbnail(identifier: item.id, targetSize: CGSize(width: 900, height: 900))
+            MediaThumbnail(identifier: item.id, targetSize: CGSize(width: 420, height: 420))
                 .overlay {
                     if isLoadingPreview {
                         ProgressView().tint(.white)
@@ -278,7 +292,7 @@ struct MediaDetailsSheet: View {
                 )
             } else {
                 ZStack {
-                    MediaThumbnail(identifier: item.id, targetSize: CGSize(width: 900, height: 900))
+                    MediaThumbnail(identifier: item.id, targetSize: CGSize(width: 420, height: 420))
                     ProgressView().tint(.white)
                 }
             }
@@ -750,6 +764,7 @@ struct MediaDetailsSheet: View {
 
     @MainActor
     private func refreshPlayback() {
+        guard item.isVideo else { return }
         syncComparison()
         guard let player else { return }
         isPlaying = player.rate > 0
