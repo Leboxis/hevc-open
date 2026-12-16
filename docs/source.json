@@ -22,6 +22,14 @@
       "screenshots": [],
       "versions": [
         {
+          "version": "0.4.10",
+          "date": "2026-12-16",
+          "localizedDescription": "Prefetch des vignettes, fonds pré-floutés et transitions d'écran",
+          "downloadURL": "https://github.com/Leboxis/hevc-open/releases/download/v0.4.10/HEVCutOpen.ipa",
+          "size": 838530,
+          "minOSVersion": "18.0"
+        },
+        {
           "version": "0.4.9",
           "date": "2026-12-16",
           "localizedDescription": "Fluidité, barre de comparaison glissable, plein écran vertical et bilan avant/après",
