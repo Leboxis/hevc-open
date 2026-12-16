@@ -7,7 +7,20 @@ struct RootView: View {
     var body: some View {
         Group {
             if store.authorization.canReadLibrary {
-                CompressView()
+                TabView(selection: $store.selectedTab) {
+                    CompressView(tab: .videos)
+                        .tabItem {
+                            Label(MediaTab.videos.title, systemImage: MediaTab.videos.icon)
+                        }
+                        .tag(MediaTab.videos)
+
+                    CompressView(tab: .photos)
+                        .tabItem {
+                            Label(MediaTab.photos.title, systemImage: MediaTab.photos.icon)
+                        }
+                        .tag(MediaTab.photos)
+                }
+                .tint(Theme.blue)
             } else if store.authorization == .notDetermined {
                 PermissionView(isDenied: false) {
                     await store.requestAccess()
@@ -19,6 +32,7 @@ struct RootView: View {
             }
         }
         .environment(store)
+        .preferredColorScheme(.dark)
         .background(Theme.background.ignoresSafeArea())
         .task {
             await store.bootstrap()

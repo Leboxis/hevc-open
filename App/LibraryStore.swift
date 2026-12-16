@@ -28,6 +28,13 @@ final class LibraryStore {
         didSet { UserDefaults.standard.set(imageFormat.rawValue, forKey: Keys.imageFormat) }
     }
 
+    var selectedTab: MediaTab = .videos {
+        didSet {
+            if !MediaFilter.filters(for: selectedTab).contains(filter) {
+                filter = .all
+            }
+        }
+    }
     var sortOrder: MediaSortOrder = .newest
     var filter: MediaFilter = .all
     var isLoading = false
@@ -41,6 +48,8 @@ final class LibraryStore {
     var queueTotal = 0
     var stats = CompressionStats()
     var showSummary = false
+    var pendingDeleteOriginals: [MediaItem] = []
+    private var currentRunDeletesOriginals = false
 
     var duplicates: [DuplicateGroup] = []
     var selectedDuplicateIDs: Set<String> = []
@@ -52,6 +61,8 @@ final class LibraryStore {
     private let queue = AppServices.queue
     private let duplicatesDetector = AppServices.duplicates
     @ObservationIgnored private var eventTask: Task<Void, Never>?
+    @ObservationIgnored private var enrichmentTask: Task<Void, Never>?
+    @ObservationIgnored private var isReloading = false
 
     init() {
         let savedPreset = UserDefaults.standard.string(forKey: Keys.preset) ?? ""
@@ -87,7 +98,11 @@ final class LibraryStore {
     }
 
     var visibleItems: [MediaItem] {
-        let filtered = items.filter { filter.matches($0) }
+        visibleItems(for: selectedTab)
+    }
+
+    func visibleItems(for tab: MediaTab) -> [MediaItem] {
+        let filtered = items.filter { tab.matches($0) && filter.matches($0) }
         return sortOrder.sorted(
             filtered,
             preset: preset,
@@ -97,8 +112,12 @@ final class LibraryStore {
     }
 
     var visibleSummary: LibrarySummary {
+        visibleSummary(for: selectedTab)
+    }
+
+    func visibleSummary(for tab: MediaTab) -> LibrarySummary {
         LibrarySummary(
-            items: visibleItems,
+            items: visibleItems(for: tab),
             preset: preset,
             videoQuality: quality,
             imageQuality: imageQuality
@@ -150,29 +169,39 @@ final class LibraryStore {
     }
 
     func bootstrap() async {
-        guard !isLoading else { return }
+        guard !isReloading else { return }
         authorization = library.authorizationStatus()
-        if authorization.canReadLibrary, items.isEmpty {
-            await reload()
+        guard authorization.canReadLibrary else { return }
+
+        if items.isEmpty {
+            let cached = library.loadCachedItems()
+            if !cached.isEmpty {
+                items = cached
+            }
+            await reload(showLoadingOverlay: items.isEmpty)
+        } else {
+            await reload(showLoadingOverlay: false)
         }
     }
 
     func requestAccess() async {
         authorization = await library.requestAuthorization()
         if authorization.canReadLibrary {
-            await reload()
+            await reload(showLoadingOverlay: items.isEmpty)
         }
     }
 
-    func reload() async {
-        guard authorization.canReadLibrary, !isLoading else { return }
-        isLoading = true
+    func reload(showLoadingOverlay: Bool = true) async {
+        guard authorization.canReadLibrary, !isReloading else { return }
+        isReloading = true
+        if showLoadingOverlay {
+            isLoading = true
+        }
         loadedCount = 0
         scanTotal = 0
 
-        let fetched = await library.fetchItems { [weak self] loaded, total in
-            let step = max(1, total / 100)
-            guard loaded == total || loaded % step == 0 else { return }
+        let cachedByID = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let fetched = await library.fetchItems(cachedByID: cachedByID) { [weak self] loaded, total in
             Task { @MainActor in
                 self?.loadedCount = loaded
                 self?.scanTotal = total
@@ -181,6 +210,40 @@ final class LibraryStore {
 
         items = fetched
         isLoading = false
+        isReloading = false
+        library.saveCachedItems(fetched)
+        startBackgroundVideoEnrichment(for: fetched)
+    }
+
+    private func startBackgroundVideoEnrichment(for snapshot: [MediaItem]) {
+        enrichmentTask?.cancel()
+        enrichmentTask = Task { [weak self, library] in
+            await library.enrichVideoMetadata(for: snapshot) { batch in
+                Task { @MainActor [weak self] in
+                    self?.applyEnrichedBatch(batch)
+                }
+            }
+            guard !Task.isCancelled else { return }
+            await MainActor.run { [weak self] in
+                guard let self else { return }
+                self.library.saveCachedItems(self.items)
+            }
+        }
+    }
+
+    private func applyEnrichedBatch(_ batch: [MediaItem]) {
+        guard !batch.isEmpty else { return }
+        let updates = Dictionary(batch.map { ($0.id, $0) }, uniquingKeysWith: { _, latest in latest })
+        var didChange = false
+        for index in items.indices {
+            if let updated = updates[items[index].id] {
+                items[index] = updated
+                didChange = true
+            }
+        }
+        if didChange {
+            library.saveCachedItems(items)
+        }
     }
 
     func startCompression(deleteOriginalsApproved: Bool, items selectedItems: [MediaItem]? = nil) async {
@@ -198,17 +261,21 @@ final class LibraryStore {
             return
         }
 
+        let autoDeletesOriginals = replaceOriginals && deleteOriginalsApproved
         let options = CompressionOptions(
             preset: preset,
             videoQuality: quality,
             imageQuality: imageQuality,
             replaceOriginals: replaceOriginals,
-            originalsDeletionApproved: replaceOriginals && deleteOriginalsApproved,
+            originalsDeletionApproved: autoDeletesOriginals,
             imageFormat: imageFormat
         )
 
         let started = await queue.enqueue(items: candidates, options: options)
-        if !started {
+        if started {
+            currentRunDeletesOriginals = autoDeletesOriginals
+            pendingDeleteOriginals = []
+        } else {
             errorMessage = "A compression is already running."
         }
     }
@@ -283,10 +350,28 @@ final class LibraryStore {
     func deleteOriginal(_ item: MediaItem) async {
         do {
             try await library.deleteAssets(identifiers: [item.id])
+            pendingDeleteOriginals.removeAll { $0.id == item.id }
             await reload()
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+
+    func deletePendingOriginals() async {
+        let identifiers = pendingDeleteOriginals.map(\.id)
+        guard !identifiers.isEmpty else { return }
+
+        do {
+            try await library.deleteAssets(identifiers: identifiers)
+            pendingDeleteOriginals.removeAll()
+            await reload()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func dismissPendingDeleteOriginals() {
+        pendingDeleteOriginals.removeAll()
     }
 
     func toggleFavorite(_ item: MediaItem) async {
@@ -324,7 +409,19 @@ final class LibraryStore {
                     currentJob = job
                 }
 
-            case .jobCompleted(let job), .jobFailed(let job):
+            case .jobCompleted(let job):
+                activeJobs[job.assetIdentifier] = job
+                if currentJob?.id == job.id {
+                    currentJob = nil
+                }
+                if job.kind == .video,
+                   !currentRunDeletesOriginals,
+                   let original = items.first(where: { $0.id == job.assetIdentifier }),
+                   !pendingDeleteOriginals.contains(where: { $0.id == original.id }) {
+                    pendingDeleteOriginals.append(original)
+                }
+
+            case .jobFailed(let job):
                 activeJobs[job.assetIdentifier] = job
                 if currentJob?.id == job.id {
                     currentJob = nil

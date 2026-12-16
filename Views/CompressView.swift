@@ -2,6 +2,8 @@ import SwiftUI
 import UIKit
 
 struct CompressView: View {
+    let tab: MediaTab
+
     @Environment(LibraryStore.self) private var store
     @Environment(\.openURL) private var openURL
 
@@ -17,6 +19,14 @@ struct CompressView: View {
         GridItem(.flexible(), spacing: 12)
     ]
 
+    private var tabItems: [MediaItem] {
+        store.visibleItems(for: tab)
+    }
+
+    private var tabSummary: LibrarySummary {
+        store.visibleSummary(for: tab)
+    }
+
     var body: some View {
         @Bindable var store = store
 
@@ -26,14 +36,14 @@ struct CompressView: View {
             ScrollView {
                 VStack(spacing: 20) {
                     GlassNavHeader(
-                        title: "Compress",
+                        title: tab.title,
                         onSort: { showSort = true },
                         onFilter: { showFilter = true },
                         onSettings: { showSettings = true }
                     )
 
                     HeroSavingsCard(
-                        summary: store.visibleSummary,
+                        summary: tabSummary,
                         isRunning: store.isCompressing,
                         isPaused: isPaused,
                         action: handlePrimary
@@ -92,7 +102,7 @@ struct CompressView: View {
             }
         }
         .confirmationDialog("Filter", isPresented: $showFilter) {
-            ForEach(MediaFilter.allCases) { filter in
+            ForEach(MediaFilter.filters(for: tab)) { filter in
                 Button(filter.label) {
                     store.filter = filter
                 }
@@ -124,12 +134,12 @@ struct CompressView: View {
 
     @ViewBuilder
     private var grid: some View {
-        if store.visibleItems.isEmpty {
+        if tabItems.isEmpty {
             emptyState
                 .padding(.horizontal, 16)
         } else {
             LazyVGrid(columns: columns, spacing: 12) {
-                ForEach(store.visibleItems) { item in
+                ForEach(tabItems) { item in
                     MediaGridCard(
                         item: item,
                         estimate: store.estimate(for: item),
@@ -174,12 +184,13 @@ struct CompressView: View {
         .buttonStyle(.plain)
     }
 
-    private var emptyState: some View {        VStack(spacing: 14) {
-            Image(systemName: "photo.on.rectangle.angled")
+    private var emptyState: some View {
+        VStack(spacing: 14) {
+            Image(systemName: tab == .videos ? "video.slash" : "photo.on.rectangle.angled")
                 .font(.system(size: 28, weight: .light))
                 .foregroundStyle(Theme.secondaryText)
 
-            Text("No media found")
+            Text(tab == .videos ? "No videos found" : "No photos found")
                 .font(.headline)
                 .foregroundStyle(.white)
 

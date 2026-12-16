@@ -19,6 +19,8 @@ struct VideoCompressor: Sendable {
         sourceURL: URL,
         outputURL: URL,
         quality: Double,
+        creationDate: Date? = nil,
+        coordinate: GeoCoordinate? = nil,
         cancellation: CancellationBox,
         progress: @escaping @Sendable (Double) -> Void
     ) async throws -> VideoCompressionResult {
@@ -29,6 +31,8 @@ struct VideoCompressor: Sendable {
                         sourceURL: sourceURL,
                         outputURL: outputURL,
                         quality: quality,
+                        creationDate: creationDate,
+                        coordinate: coordinate,
                         cancellation: cancellation,
                         progress: progress
                     )
@@ -47,6 +51,8 @@ struct VideoCompressor: Sendable {
         sourceURL: URL,
         outputURL: URL,
         quality: Double,
+        creationDate: Date?,
+        coordinate: GeoCoordinate?,
         cancellation: CancellationBox,
         progress: @escaping @Sendable (Double) -> Void
     ) throws -> VideoCompressionResult {
@@ -97,7 +103,11 @@ struct VideoCompressor: Sendable {
         let reader = try AVAssetReader(asset: asset)
         let writer = try AVAssetWriter(outputURL: outputURL, fileType: .mov)
         writer.shouldOptimizeForNetworkUse = true
-        writer.metadata = asset.metadata
+        writer.metadata = collectContainerMetadata(
+            from: asset,
+            creationDate: creationDate,
+            coordinate: coordinate
+        )
 
         let videoOutput = AVAssetReaderTrackOutput(
             track: videoTrack,
@@ -130,10 +140,14 @@ struct VideoCompressor: Sendable {
         let videoInput = AVAssetWriterInput(mediaType: .video, outputSettings: videoSettings)
         videoInput.expectsMediaDataInRealTime = false
         videoInput.transform = videoTrack.preferredTransform
+        videoInput.metadata = videoTrack.metadata
+        videoInput.languageCode = videoTrack.languageCode
+        videoInput.extendedLanguageTag = videoTrack.extendedLanguageTag
         guard writer.canAdd(videoInput) else { throw CompressionFailure.encodingFailed("The writer cannot accept the HEVC track.") }
         writer.add(videoInput)
 
         let audioPipelines = makeAudioPipelines(asset: asset, reader: reader, writer: writer)
+        let metadataPipelines = makeMetadataPipelines(asset: asset, reader: reader, writer: writer)
 
         guard writer.startWriting() else {
             throw CompressionFailure.encodingFailed(writer.error?.localizedDescription ?? "startWriting")
@@ -195,7 +209,20 @@ struct VideoCompressor: Sendable {
                     }
                 }
 
-                if videoFinished, audioPipelines.allSatisfy({ $0.finished }) {
+                for pipeline in metadataPipelines where !pipeline.finished {
+                    guard pipeline.input.isReadyForMoreMediaData else { continue }
+                    if let sample = pipeline.output.copyNextSampleBuffer() {
+                        if pipeline.input.append(sample) {
+                            didWork = true
+                        }
+                    } else {
+                        pipeline.finished = true
+                    }
+                }
+
+                if videoFinished,
+                   audioPipelines.allSatisfy({ $0.finished }),
+                   metadataPipelines.allSatisfy({ $0.finished }) {
                     break
                 }
                 if writer.status == .failed {
@@ -218,6 +245,9 @@ struct VideoCompressor: Sendable {
 
             videoInput.markAsFinished()
             for pipeline in audioPipelines {
+                pipeline.input.markAsFinished()
+            }
+            for pipeline in metadataPipelines {
                 pipeline.input.markAsFinished()
             }
 
@@ -250,8 +280,8 @@ struct VideoCompressor: Sendable {
         asset: AVAsset,
         reader: AVAssetReader,
         writer: AVAssetWriter
-    ) -> [AudioPipeline] {
-        var pipelines: [AudioPipeline] = []
+    ) -> [TrackPipeline] {
+        var pipelines: [TrackPipeline] = []
 
         for track in asset.tracks(withMediaType: .audio) {
             let hint: CMFormatDescription? = track.formatDescriptions.first.map { $0 as! CMFormatDescription }
@@ -261,13 +291,16 @@ struct VideoCompressor: Sendable {
                 sourceFormatHint: hint
             )
             passthroughInput.expectsMediaDataInRealTime = false
+            passthroughInput.metadata = track.metadata
+            passthroughInput.languageCode = track.languageCode
+            passthroughInput.extendedLanguageTag = track.extendedLanguageTag
 
             if writer.canAdd(passthroughInput) {
                 let output = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
                 if reader.canAdd(output) {
                     reader.add(output)
                     writer.add(passthroughInput)
-                    pipelines.append(AudioPipeline(output: output, input: passthroughInput))
+                    pipelines.append(TrackPipeline(output: output, input: passthroughInput))
                     continue
                 }
             }
@@ -280,6 +313,9 @@ struct VideoCompressor: Sendable {
             ]
             let aacInput = AVAssetWriterInput(mediaType: .audio, outputSettings: aacSettings)
             aacInput.expectsMediaDataInRealTime = false
+            aacInput.metadata = track.metadata
+            aacInput.languageCode = track.languageCode
+            aacInput.extendedLanguageTag = track.extendedLanguageTag
 
             let pcmSettings: [String: Any] = [
                 AVFormatIDKey: kAudioFormatLinearPCM,
@@ -293,11 +329,90 @@ struct VideoCompressor: Sendable {
             if writer.canAdd(aacInput), reader.canAdd(pcmOutput) {
                 reader.add(pcmOutput)
                 writer.add(aacInput)
-                pipelines.append(AudioPipeline(output: pcmOutput, input: aacInput))
+                pipelines.append(TrackPipeline(output: pcmOutput, input: aacInput))
             }
         }
 
         return pipelines
+    }
+
+    private static func makeMetadataPipelines(
+        asset: AVAsset,
+        reader: AVAssetReader,
+        writer: AVAssetWriter
+    ) -> [TrackPipeline] {
+        var pipelines: [TrackPipeline] = []
+
+        for track in asset.tracks(withMediaType: .metadata) {
+            let hint: CMFormatDescription? = track.formatDescriptions.first.map { $0 as! CMFormatDescription }
+            let input = AVAssetWriterInput(
+                mediaType: .metadata,
+                outputSettings: nil,
+                sourceFormatHint: hint
+            )
+            input.expectsMediaDataInRealTime = false
+            input.metadata = track.metadata
+            input.languageCode = track.languageCode
+            input.extendedLanguageTag = track.extendedLanguageTag
+
+            let output = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
+            if writer.canAdd(input), reader.canAdd(output) {
+                reader.add(output)
+                writer.add(input)
+                pipelines.append(TrackPipeline(output: output, input: input))
+            }
+        }
+
+        return pipelines
+    }
+
+    private static func collectContainerMetadata(
+        from asset: AVAsset,
+        creationDate: Date?,
+        coordinate: GeoCoordinate?
+    ) -> [AVMetadataItem] {
+        var collected: [AVMetadataItem] = []
+        var seen = Set<String>()
+
+        func appendIfNew(_ item: AVMetadataItem) {
+            let keyID = "\(item.identifier?.rawValue ?? "")|\(item.keySpace?.rawValue ?? "")|\(String(describing: item.key))"
+            guard seen.insert(keyID).inserted else { return }
+            collected.append(item)
+        }
+
+        for item in asset.metadata {
+            appendIfNew(item)
+        }
+        for format in asset.availableMetadataFormats {
+            for item in asset.metadata(forFormat: format) {
+                appendIfNew(item)
+            }
+        }
+
+        let hasCreationDate = collected.contains {
+            $0.identifier == .quickTimeMetadataCreationDate || $0.commonKey == .commonKeyCreationDate
+        }
+        if !hasCreationDate, let creationDate {
+            let item = AVMutableMetadataItem()
+            item.identifier = .quickTimeMetadataCreationDate
+            item.dataType = kCMMetadataBaseDataType_UTF8 as String
+            item.value = ISO8601DateFormatter().string(from: creationDate) as NSString
+            collected.append(item)
+        }
+
+        let hasLocation = collected.contains {
+            $0.identifier == .quickTimeMetadataLocationISO6709 || $0.commonKey == .commonKeyLocation
+        }
+        if !hasLocation, let coordinate {
+            let iso6709 = String(format: "%+08.4f%+09.4f/", coordinate.latitude, coordinate.longitude)
+            let item = AVMutableMetadataItem()
+            item.identifier = .quickTimeMetadataLocationISO6709
+            item.dataType = kCMMetadataDataType_QuickTimeMetadataLocation_ISO6709 as String
+            item.value = iso6709 as NSString
+            collected.append(item)
+        }
+
+        return collected
     }
 
     private static func colorProperties(from description: CMFormatDescription) -> [String: Any]? {
@@ -347,7 +462,7 @@ struct VideoCompressor: Sendable {
     }
 }
 
-private final class AudioPipeline {
+private final class TrackPipeline {
     let output: AVAssetReaderTrackOutput
     let input: AVAssetWriterInput
     var finished = false

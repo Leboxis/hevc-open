@@ -55,6 +55,34 @@ enum MediaSortOrder: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+enum MediaTab: String, CaseIterable, Identifiable, Sendable {
+    case videos
+    case photos
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .videos: "Videos"
+        case .photos: "Photos"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .videos: "video.fill"
+        case .photos: "photo.fill"
+        }
+    }
+
+    func matches(_ item: MediaItem) -> Bool {
+        switch self {
+        case .videos: item.isVideo
+        case .photos: !item.isVideo
+        }
+    }
+}
+
 enum MediaFilter: String, CaseIterable, Identifiable, Sendable {
     case all
     case videos
@@ -66,7 +94,7 @@ enum MediaFilter: String, CaseIterable, Identifiable, Sendable {
 
     var label: String {
         switch self {
-        case .all: "All media"
+        case .all: "All"
         case .videos: "Videos"
         case .photos: "Photos"
         case .favorites: "Favorites"
@@ -81,6 +109,13 @@ enum MediaFilter: String, CaseIterable, Identifiable, Sendable {
         case .photos: "photo"
         case .favorites: "heart"
         case .hdr: "sparkles"
+        }
+    }
+
+    static func filters(for tab: MediaTab) -> [MediaFilter] {
+        switch tab {
+        case .videos: [.all, .favorites, .hdr]
+        case .photos: [.all, .favorites]
         }
     }
 

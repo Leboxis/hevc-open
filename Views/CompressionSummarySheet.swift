@@ -3,7 +3,18 @@ import SwiftUI
 struct CompressionSummarySheet: View {
     let stats: CompressionStats
 
+    @Environment(LibraryStore.self) private var store
     @Environment(\.dismiss) private var dismiss
+
+    private var pendingCount: Int {
+        store.pendingDeleteOriginals.count
+    }
+
+    private var deleteButtonTitle: String {
+        pendingCount == 1
+            ? "Delete original video"
+            : "Delete \(pendingCount) original videos"
+    }
 
     var body: some View {
         VStack(spacing: 22) {
@@ -32,21 +43,52 @@ struct CompressionSummarySheet: View {
             .padding(.horizontal, 16)
             .surfaceCard(cornerRadius: 20)
 
-            Button {
-                dismiss()
-            } label: {
-                Text("Done")
-                    .font(.headline)
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 52)
-                    .background(Theme.blue, in: Capsule())
+            VStack(spacing: 10) {
+                if pendingCount > 0 {
+                    Button {
+                        Task {
+                            await store.deletePendingOriginals()
+                            dismiss()
+                        }
+                    } label: {
+                        Text(deleteButtonTitle)
+                            .font(.headline)
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 52)
+                            .background(Theme.red, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        store.dismissPendingDeleteOriginals()
+                        dismiss()
+                    } label: {
+                        Text(pendingCount == 1 ? "Keep original" : "Keep originals")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Theme.secondaryText)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 44)
+                    }
+                    .buttonStyle(.plain)
+                } else {
+                    Button {
+                        dismiss()
+                    } label: {
+                        Text("Done")
+                            .font(.headline)
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 52)
+                            .background(Theme.blue, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
             }
-            .buttonStyle(.plain)
         }
         .padding(24)
         .background(Theme.background)
-        .presentationDetents([.medium])
+        .presentationDetents([pendingCount > 0 ? .fraction(0.62) : .medium])
         .presentationDragIndicator(.visible)
     }
 }

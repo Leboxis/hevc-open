@@ -6,7 +6,7 @@ enum MediaKind: String, Codable, CaseIterable, Sendable {
     case video
 }
 
-enum VideoCodec: Hashable, Sendable {
+enum VideoCodec: Hashable, Codable, Sendable {
     case hevc
     case h264
     case av1
@@ -64,7 +64,7 @@ struct GeoCoordinate: Hashable, Codable, Sendable {
     let longitude: Double
 }
 
-struct MediaItem: Identifiable, Hashable, Sendable {
+struct MediaItem: Identifiable, Hashable, Codable, Sendable {
     let id: String
     let kind: MediaKind
     let creationDate: Date?
@@ -202,6 +202,34 @@ struct MediaItem: Identifiable, Hashable, Sendable {
             codec: codec,
             frameRate: frameRate,
             hdrFormat: hdrFormat,
+            hasAudio: hasAudio,
+            coordinate: coordinate,
+            originalFilename: originalFilename
+        )
+    }
+
+    func mergingVideoMetadata(
+        codec: VideoCodec?,
+        width: Int,
+        height: Int,
+        frameRate: Double,
+        hdrFormat: HDRFormat?,
+        hasAudio: Bool
+    ) -> MediaItem {
+        MediaItem(
+            id: id,
+            kind: kind,
+            creationDate: creationDate,
+            pixelWidth: width > 0 ? width : pixelWidth,
+            pixelHeight: height > 0 ? height : pixelHeight,
+            duration: duration,
+            byteCount: byteCount,
+            uniformTypeIdentifier: uniformTypeIdentifier,
+            isFavorite: isFavorite,
+            isInCloud: isInCloud,
+            codec: codec ?? self.codec,
+            frameRate: frameRate > 0 ? frameRate : self.frameRate,
+            hdrFormat: hdrFormat ?? self.hdrFormat,
             hasAudio: hasAudio,
             coordinate: coordinate,
             originalFilename: originalFilename

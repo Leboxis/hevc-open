@@ -173,17 +173,29 @@ struct VideoDetailsSheet: View {
         .fullScreenCover(isPresented: $showPlayer) {
             VideoPlayerScreen(identifier: item.id)
         }
+        .onChange(of: job?.phase) { _, newPhase in
+            if item.isVideo,
+               case .completed = newPhase,
+               store.pendingDeleteOriginals.contains(where: { $0.id == item.id }) {
+                showDeleteConfirmation = true
+            }
+        }
         .confirmationDialog(
-            "Delete this original?",
+            "Delete original video?",
             isPresented: $showDeleteConfirmation,
             titleVisibility: .visible
         ) {
             Button("Delete original", role: .destructive) {
-                Task { await store.deleteOriginal(item) }
+                Task {
+                    await store.deleteOriginal(item)
+                    dismiss()
+                }
             }
-            Button("Cancel", role: .cancel) {}
+            Button("Keep original", role: .cancel) {
+                store.pendingDeleteOriginals.removeAll { $0.id == item.id }
+            }
         } message: {
-            Text("It will move to Recently Deleted. The compressed copy stays in your library.")
+            Text("The compressed video is saved in your library. The original will move to Recently Deleted.")
         }
     }
 

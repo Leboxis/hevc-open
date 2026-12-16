@@ -21,16 +21,139 @@ struct PhotoLibraryService: Sendable {
         return PhotoAuthorization(status)
     }
 
-    func fetchItems(progress: (@Sendable (Int, Int) -> Void)? = nil) async -> [MediaItem] {
+    private static var cacheURL: URL? {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("library-items-v1.json")
+    }
+
+    func loadCachedItems() -> [MediaItem] {
+        guard let url = Self.cacheURL,
+              let data = try? Data(contentsOf: url),
+              let decoded = try? JSONDecoder().decode([MediaItem].self, from: data) else {
+            return []
+        }
+        return decoded
+    }
+
+    func saveCachedItems(_ items: [MediaItem]) {
+        guard let url = Self.cacheURL else { return }
+        let snapshot = items
+        Task.detached(priority: .utility) {
+            guard let data = try? JSONEncoder().encode(snapshot) else { return }
+            try? data.write(to: url, options: .atomic)
+        }
+    }
+
+    func fetchItems(
+        cachedByID: [String: MediaItem] = [:],
+        progress: (@Sendable (Int, Int) -> Void)? = nil
+    ) async -> [MediaItem] {
         guard authorizationStatus().canReadLibrary else { return [] }
 
-        let identifiers = Self.assetIdentifiers()
-        Self.logger.debug("Found \(identifiers.count, privacy: .public) assets")
-        let items = await Self.resolve(identifiers, progress: progress)
-        Self.logger.debug("Resolved \(items.count, privacy: .public) library items")
+        return await Task.detached(priority: .userInitiated) {
+            let options = PHFetchOptions()
+            options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
+            options.predicate = NSPredicate(
+                format: "mediaType == %d || mediaType == %d",
+                PHAssetMediaType.image.rawValue,
+                PHAssetMediaType.video.rawValue
+            )
+            options.includeHiddenAssets = false
+            options.includeAllBurstAssets = false
 
-        return items.sorted { lhs, rhs in
-            (lhs.creationDate ?? .distantPast) > (rhs.creationDate ?? .distantPast)
+            let result = PHAsset.fetchAssets(with: options)
+            let total = result.count
+            Self.logger.debug("Found \(total, privacy: .public) assets")
+
+            var items: [MediaItem] = []
+            items.reserveCapacity(total)
+
+            let reportStep = max(1, total / 50)
+            result.enumerateObjects { asset, index, _ in
+                let identifier = asset.localIdentifier
+                if let cached = cachedByID[identifier] {
+                    if cached.isFavorite != asset.isFavorite {
+                        items.append(cached.settingFavorite(asset.isFavorite))
+                    } else {
+                        items.append(cached)
+                    }
+                } else {
+                    items.append(Self.fastMediaItem(from: asset))
+                }
+
+                let processed = index + 1
+                if processed == total || processed % reportStep == 0 {
+                    progress?(processed, total)
+                }
+            }
+
+            Self.logger.debug("Resolved \(items.count, privacy: .public) library items")
+            return items
+        }.value
+    }
+
+    func enrichVideoMetadata(
+        for items: [MediaItem],
+        onBatch: @escaping @Sendable ([MediaItem]) -> Void
+    ) async {
+        let targets = items.filter { $0.isVideo && !$0.isInCloud && $0.codec == nil }
+        guard !targets.isEmpty else { return }
+
+        await withTaskGroup(of: MediaItem?.self) { group in
+            var nextIndex = 0
+            let workerCount = min(8, targets.count)
+
+            for _ in 0..<workerCount {
+                let item = targets[nextIndex]
+                nextIndex += 1
+                group.addTask {
+                    guard !Task.isCancelled,
+                          let descriptor = await Self.videoDescriptor(for: item.id) else {
+                        return nil
+                    }
+                    return item.mergingVideoMetadata(
+                        codec: descriptor.codec,
+                        width: descriptor.width,
+                        height: descriptor.height,
+                        frameRate: descriptor.frameRate,
+                        hdrFormat: descriptor.hdrFormat,
+                        hasAudio: descriptor.hasAudio
+                    )
+                }
+            }
+
+            var batch: [MediaItem] = []
+            for await updated in group {
+                if let updated {
+                    batch.append(updated)
+                    if batch.count >= 12 {
+                        onBatch(batch)
+                        batch.removeAll(keepingCapacity: true)
+                    }
+                }
+                if !Task.isCancelled, nextIndex < targets.count {
+                    let item = targets[nextIndex]
+                    nextIndex += 1
+                    group.addTask {
+                        guard !Task.isCancelled,
+                              let descriptor = await Self.videoDescriptor(for: item.id) else {
+                            return nil
+                        }
+                        return item.mergingVideoMetadata(
+                            codec: descriptor.codec,
+                            width: descriptor.width,
+                            height: descriptor.height,
+                            frameRate: descriptor.frameRate,
+                            hdrFormat: descriptor.hdrFormat,
+                            hasAudio: descriptor.hasAudio
+                        )
+                    }
+                }
+            }
+
+            if !batch.isEmpty {
+                onBatch(batch)
+            }
         }
     }
 
@@ -38,102 +161,51 @@ struct PhotoLibraryService: Sendable {
         await Self.mediaItem(for: identifier)
     }
 
-    private static func assetIdentifiers() -> [String] {
-        let options = PHFetchOptions()
-        options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
-        options.predicate = NSPredicate(
-            format: "mediaType == %d || mediaType == %d",
-            PHAssetMediaType.image.rawValue,
-            PHAssetMediaType.video.rawValue
+    private static func fastMediaItem(from asset: PHAsset) -> MediaItem {
+        let kind: MediaKind = asset.mediaType == .video ? .video : .photo
+        let resource = originalResource(for: asset)
+        let seconds = asset.duration
+        let coordinate = asset.location.map {
+            GeoCoordinate(latitude: $0.coordinate.latitude, longitude: $0.coordinate.longitude)
+        }
+
+        return MediaItem(
+            id: asset.localIdentifier,
+            kind: kind,
+            creationDate: asset.creationDate,
+            pixelWidth: asset.pixelWidth,
+            pixelHeight: asset.pixelHeight,
+            duration: kind == .video && seconds.isFinite ? max(seconds, 0) : 0,
+            byteCount: fileSize(of: resource),
+            uniformTypeIdentifier: resource?.uniformTypeIdentifier ?? fallbackTypeIdentifier(for: kind),
+            isFavorite: asset.isFavorite,
+            isInCloud: isInCloud(asset),
+            codec: nil,
+            frameRate: 0,
+            hdrFormat: nil,
+            hasAudio: false,
+            coordinate: coordinate,
+            originalFilename: resource?.originalFilename
         )
-        options.includeHiddenAssets = false
-        options.includeAllBurstAssets = false
-
-        let result = PHAsset.fetchAssets(with: options)
-        var identifiers: [String] = []
-        identifiers.reserveCapacity(result.count)
-        result.enumerateObjects { asset, _, _ in
-            identifiers.append(asset.localIdentifier)
-        }
-        return identifiers
-    }
-
-    private static func resolve(
-        _ identifiers: [String],
-        progress: (@Sendable (Int, Int) -> Void)? = nil
-    ) async -> [MediaItem] {
-        guard !identifiers.isEmpty else { return [] }
-
-        var items: [MediaItem] = []
-        items.reserveCapacity(identifiers.count)
-        var processed = 0
-
-        await withTaskGroup(of: MediaItem?.self) { group in
-            var nextIndex = 0
-            let workerCount = min(6, identifiers.count)
-
-            for _ in 0..<workerCount {
-                let identifier = identifiers[nextIndex]
-                nextIndex += 1
-                group.addTask { await mediaItem(for: identifier) }
-            }
-
-            for await item in group {
-                processed += 1
-                if let item {
-                    items.append(item)
-                }
-                progress?(processed, identifiers.count)
-                if nextIndex < identifiers.count {
-                    let identifier = identifiers[nextIndex]
-                    nextIndex += 1
-                    group.addTask { await mediaItem(for: identifier) }
-                }
-            }
-        }
-
-        return items
     }
 
     private static func mediaItem(for identifier: String) async -> MediaItem? {
         let fetchResult = PHAsset.fetchAssets(withLocalIdentifiers: [identifier], options: nil)
         guard let asset = fetchResult.firstObject else { return nil }
 
-        let kind: MediaKind = asset.mediaType == .video ? .video : .photo
-        let resource = originalResource(for: asset)
-        let seconds = asset.duration
-
-        let creationDate = asset.creationDate
-        let assetWidth = asset.pixelWidth
-        let assetHeight = asset.pixelHeight
-        let isFavorite = asset.isFavorite
-        let inCloud = isInCloud(asset)
-        let coordinate = asset.location.map {
-            GeoCoordinate(latitude: $0.coordinate.latitude, longitude: $0.coordinate.longitude)
+        let base = fastMediaItem(from: asset)
+        guard base.isVideo, !base.isInCloud,
+              let video = await videoDescriptor(for: identifier) else {
+            return base
         }
-        let uniformTypeIdentifier = resource?.uniformTypeIdentifier ?? fallbackTypeIdentifier(for: kind)
-        let originalFilename = resource?.originalFilename
-        let byteCount = fileSize(of: resource)
 
-        let video = kind == .video && !inCloud ? await videoDescriptor(for: identifier) : nil
-
-        return MediaItem(
-            id: identifier,
-            kind: kind,
-            creationDate: creationDate,
-            pixelWidth: video?.width ?? assetWidth,
-            pixelHeight: video?.height ?? assetHeight,
-            duration: kind == .video && seconds.isFinite ? max(seconds, 0) : 0,
-            byteCount: byteCount,
-            uniformTypeIdentifier: uniformTypeIdentifier,
-            isFavorite: isFavorite,
-            isInCloud: inCloud,
-            codec: video?.codec,
-            frameRate: video?.frameRate ?? 0,
-            hdrFormat: video?.hdrFormat,
-            hasAudio: video?.hasAudio ?? false,
-            coordinate: coordinate,
-            originalFilename: originalFilename
+        return base.mergingVideoMetadata(
+            codec: video.codec,
+            width: video.width,
+            height: video.height,
+            frameRate: video.frameRate,
+            hdrFormat: video.hdrFormat,
+            hasAudio: video.hasAudio
         )
     }
 

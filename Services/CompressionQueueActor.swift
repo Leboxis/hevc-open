@@ -177,6 +177,8 @@ actor CompressionQueueActor {
                 sourceURL: source.url,
                 outputURL: outputURL,
                 quality: options.videoQuality,
+                creationDate: item.creationDate,
+                coordinate: item.coordinate,
                 cancellation: cancellation,
                 progress: { [continuation, assetIdentifier = item.id] fraction in
                     continuation.yield(.progress(assetIdentifier: assetIdentifier, fraction: fraction))
@@ -197,7 +199,9 @@ actor CompressionQueueActor {
                 at: outputURL,
                 creationDate: item.creationDate,
                 coordinate: item.coordinate,
-                isFavorite: item.isFavorite
+                isFavorite: item.isFavorite,
+                sourceAssetIdentifier: item.id,
+                originalFilename: item.originalFilename
             )
             await deleteOriginalIfRequested(item: item, options: options)
             return result.outputByteCount

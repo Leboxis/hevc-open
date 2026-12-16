@@ -91,14 +91,18 @@ extension PhotoLibraryService {
         at url: URL,
         creationDate: Date?,
         coordinate: GeoCoordinate?,
-        isFavorite: Bool
+        isFavorite: Bool,
+        sourceAssetIdentifier: String? = nil,
+        originalFilename: String? = nil
     ) async throws -> String {
         try await saveResource(
             at: url,
             type: .video,
             creationDate: creationDate,
             coordinate: coordinate,
-            isFavorite: isFavorite
+            isFavorite: isFavorite,
+            sourceAssetIdentifier: sourceAssetIdentifier,
+            originalFilename: originalFilename
         )
     }
 
@@ -106,14 +110,18 @@ extension PhotoLibraryService {
         at url: URL,
         creationDate: Date?,
         coordinate: GeoCoordinate?,
-        isFavorite: Bool
+        isFavorite: Bool,
+        sourceAssetIdentifier: String? = nil,
+        originalFilename: String? = nil
     ) async throws -> String {
         try await saveResource(
             at: url,
             type: .photo,
             creationDate: creationDate,
             coordinate: coordinate,
-            isFavorite: isFavorite
+            isFavorite: isFavorite,
+            sourceAssetIdentifier: sourceAssetIdentifier,
+            originalFilename: originalFilename
         )
     }
 
@@ -144,20 +152,37 @@ extension PhotoLibraryService {
         type: PHAssetResourceType,
         creationDate: Date?,
         coordinate: GeoCoordinate?,
-        isFavorite: Bool
+        isFavorite: Bool,
+        sourceAssetIdentifier: String? = nil,
+        originalFilename: String? = nil
     ) async throws -> String {
         let identifierBox = LockedBox<String>()
 
         try await PHPhotoLibrary.shared().performChanges {
+            let sourceAsset: PHAsset? = sourceAssetIdentifier.flatMap {
+                PHAsset.fetchAssets(withLocalIdentifiers: [$0], options: nil).firstObject
+            }
+
             let request = PHAssetCreationRequest.forAsset()
-            request.creationDate = creationDate
-            if let coordinate {
+            request.creationDate = sourceAsset?.creationDate ?? creationDate
+            if let sourceLocation = sourceAsset?.location {
+                request.location = sourceLocation
+            } else if let coordinate {
                 request.location = CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
             }
-            request.isFavorite = isFavorite
+            request.isFavorite = sourceAsset?.isFavorite ?? isFavorite
 
             let options = PHAssetResourceCreationOptions()
             options.shouldMoveFile = true
+            if let originalFilename, !originalFilename.isEmpty {
+                let targetExtension = url.pathExtension
+                if !targetExtension.isEmpty {
+                    let base = (originalFilename as NSString).deletingPathExtension
+                    options.originalFilename = base.isEmpty ? originalFilename : "\(base).\(targetExtension)"
+                } else {
+                    options.originalFilename = originalFilename
+                }
+            }
             request.addResource(with: type, fileURL: url, options: options)
             identifierBox.value = request.placeholderForCreatedAsset?.localIdentifier
         }
