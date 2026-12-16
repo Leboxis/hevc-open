@@ -18,12 +18,7 @@
 "Tools" = "Tools";
 "Privacy" = "Privacy";
 "About" = "About";
-"Status" = "Status";
-"Format" = "Format";
-"Resolution" = "Resolution";
-"Quality" = "Quality";
 "Compression" = "Compression";
-"Savings" = "Savings";
 "Video" = "Video";
 "Photo" = "Photo";
 "Unknown" = "Unknown";
@@ -110,22 +105,7 @@
 "libavif integration pending" = "libavif integration pending";
 
 /* Item details */
-"Ready" = "Ready";
-"Queued" = "Queued";
-"Preparing" = "Preparing";
-"Verifying" = "Verifying";
-"Compressed · saved %@" = "Compressed · saved %@";
-"Estimated size" = "Estimated size";
-"Status & Processing" = "Status & Processing";
-"Current size" = "Current size";
-"Potential savings" = "Potential savings";
-"Actions" = "Actions";
-"Compression in progress" = "Compression in progress";
-"Compress this item" = "Compress this item";
 "Delete original" = "Delete original";
-"The compressed copy is saved to Photos and verified before anything else happens. Originals only move to Recently Deleted after your confirmation." = "The compressed copy is saved to Photos and verified before anything else happens. Originals only move to Recently Deleted after your confirmation.";
-"Delete original video?" = "Delete original video?";
-"The compressed video is saved in your library. The original will move to Recently Deleted." = "The compressed video is saved in your library. The original will move to Recently Deleted.";
 
 /* Compression summary */
 "Compression complete" = "Compression complete";
@@ -180,3 +160,12 @@
 "Dolby Vision videos are preserved to avoid tone-mapping." = "Dolby Vision videos are preserved to avoid tone-mapping.";
 "Compression was cancelled." = "Compression was cancelled.";
 "Encoding failed: %@" = "Encoding failed: %@";
+
+/* Media details */
+"Delete original?" = "Delete original?";
+"The original moves to Recently Deleted for 30 days. Compressed copies are kept." = "The original moves to Recently Deleted for 30 days. Compressed copies are kept.";
+"Video details" = "Video details";
+"Photo details" = "Photo details";
+"Keep" = "Keep";
+"ISO %lld" = "ISO %lld";
+"%@ fps" = "%@ fps";

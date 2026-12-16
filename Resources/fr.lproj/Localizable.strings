@@ -18,12 +18,7 @@
 "Tools" = "Outils";
 "Privacy" = "Confidentialité";
 "About" = "À propos";
-"Status" = "État";
-"Format" = "Format";
-"Resolution" = "Résolution";
-"Quality" = "Qualité";
 "Compression" = "Compression";
-"Savings" = "Économies";
 "Video" = "Vidéo";
 "Photo" = "Photo";
 "Unknown" = "Inconnu";
@@ -110,22 +105,7 @@
 "libavif integration pending" = "Intégration libavif à venir";
 
 /* Item details */
-"Ready" = "Prêt";
-"Queued" = "En attente";
-"Preparing" = "Préparation";
-"Verifying" = "Vérification";
-"Compressed · saved %@" = "Compressé · %@ économisés";
-"Estimated size" = "Taille estimée";
-"Status & Processing" = "État et traitement";
-"Current size" = "Taille actuelle";
-"Potential savings" = "Économies possibles";
-"Actions" = "Actions";
-"Compression in progress" = "Compression en cours";
-"Compress this item" = "Compresser cet élément";
 "Delete original" = "Supprimer l'original";
-"The compressed copy is saved to Photos and verified before anything else happens. Originals only move to Recently Deleted after your confirmation." = "La copie compressée est enregistrée dans Photos et vérifiée avant tout le reste. Les originaux ne partent dans « Supprimés récemment » qu'après votre confirmation.";
-"Delete original video?" = "Supprimer la vidéo d'origine ?";
-"The compressed video is saved in your library. The original will move to Recently Deleted." = "La vidéo compressée est enregistrée dans votre photothèque. L'original ira dans « Supprimés récemment ».";
 
 /* Compression summary */
 "Compression complete" = "Compression terminée";
@@ -180,3 +160,12 @@
 "Dolby Vision videos are preserved to avoid tone-mapping." = "Les vidéos Dolby Vision sont conservées pour éviter tout tone-mapping.";
 "Compression was cancelled." = "La compression a été annulée.";
 "Encoding failed: %@" = "Échec de l'encodage : %@";
+
+/* Media details */
+"Delete original?" = "Supprimer l'original ?";
+"The original moves to Recently Deleted for 30 days. Compressed copies are kept." = "L'original part dans « Supprimés récemment » pour 30 jours. Les copies compressées sont conservées.";
+"Video details" = "Détails vidéo";
+"Photo details" = "Détails photo";
+"Keep" = "Garder";
+"ISO %lld" = "ISO %lld";
+"%@ fps" = "%@ i/s";
