@@ -22,6 +22,14 @@
       "screenshots": [],
       "versions": [
         {
+          "version": "0.3.4",
+          "date": "2026-12-16",
+          "localizedDescription": "Show sort and filter as a readable dark sheet",
+          "downloadURL": "https://github.com/Leboxis/hevc-open/releases/download/v0.3.4/HEVCutOpen.ipa",
+          "size": 533890,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "0.3.3",
           "date": "2026-12-16",
           "localizedDescription": "Replace the media details screen with a glass layout",
