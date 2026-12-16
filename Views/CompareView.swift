@@ -46,9 +46,7 @@ struct CompareView: View {
         ZStack {
             Theme.background
             if let currentItem {
-                MediaThumbnail(identifier: currentItem.id, targetSize: CGSize(width: 700, height: 1400))
-                    .scaleEffect(1.3)
-                    .blur(radius: 55)
+                BlurredBackdrop(identifier: currentItem.id, opacity: 0.9)
             }
             Color.black.opacity(0.55)
         }
@@ -149,7 +147,7 @@ struct CompareView: View {
         scale: CGFloat
     ) -> some View {
         ZStack(alignment: .topLeading) {
-            MediaThumbnail(identifier: item.id, targetSize: CGSize(width: 800, height: 1000))
+            MediaThumbnail(identifier: item.id, targetSize: CGSize(width: 400, height: 500))
 
             LinearGradient(
                 colors: [.black.opacity(0.42), .clear, .black.opacity(0.52)],

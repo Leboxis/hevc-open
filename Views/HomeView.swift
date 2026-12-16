@@ -548,34 +548,38 @@ private struct HatchedSavingsBar: View {
     let remainingFraction: Double
 
     var body: some View {
-        GeometryReader { proxy in
-            let width = proxy.size.width
-            let height = proxy.size.height
-            let leftWidth = max(10, width * min(max(remainingFraction, 0.05), 0.92))
+        Canvas { context, size in
+            guard size.width > 0, size.height > 0 else { return }
 
-            ZStack(alignment: .leading) {
-                Canvas { context, size in
-                    let stripeSpacing: CGFloat = 9
-                    let stripeWidth: CGFloat = 4
-                    var x: CGFloat = -size.height
-                    while x < size.width + size.height {
-                        var path = Path()
-                        path.move(to: CGPoint(x: x, y: size.height))
-                        path.addLine(to: CGPoint(x: x + size.height, y: 0))
-                        path.addLine(to: CGPoint(x: x + size.height + stripeWidth, y: 0))
-                        path.addLine(to: CGPoint(x: x + stripeWidth, y: size.height))
-                        path.closeSubpath()
-                        context.fill(path, with: .color(Theme.green.opacity(0.55)))
-                        x += stripeSpacing
-                    }
-                }
-                .background(Color.white.opacity(0.08))
-                .clipShape(Capsule())
+            let corner = size.height / 2
+            let track = Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: corner)
+            let remaining = max(10, size.width * min(max(remainingFraction, 0.05), 0.92))
 
-                Capsule()
-                    .fill(Theme.blue)
-                    .frame(width: leftWidth, height: height)
+            context.fill(track, with: .color(Color.white.opacity(0.08)))
+
+            var hatch = Path()
+            let spacing: CGFloat = 9
+            let stripeWidth: CGFloat = 4
+            var x = -size.height
+            while x < size.width + size.height {
+                hatch.move(to: CGPoint(x: x, y: size.height))
+                hatch.addLine(to: CGPoint(x: x + size.height, y: 0))
+                hatch.addLine(to: CGPoint(x: x + size.height + stripeWidth, y: 0))
+                hatch.addLine(to: CGPoint(x: x + stripeWidth, y: size.height))
+                hatch.closeSubpath()
+                x += spacing
             }
+
+            context.drawLayer { layer in
+                layer.clip(to: track)
+                layer.fill(hatch, with: .color(Theme.green.opacity(0.55)))
+            }
+
+            let filled = Path(
+                roundedRect: CGRect(x: 0, y: 0, width: remaining, height: size.height),
+                cornerRadius: corner
+            )
+            context.fill(filled, with: .color(Theme.blue))
         }
     }
 }

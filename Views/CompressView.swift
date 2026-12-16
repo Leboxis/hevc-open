@@ -27,6 +27,7 @@ struct CompressView: View {
 
     var body: some View {
         let items = displayedItems
+        let prefetchIDs = items.prefix(40).map(\.id)
 
         ZStack {
             Theme.background.ignoresSafeArea()
@@ -81,6 +82,12 @@ struct CompressView: View {
             .scrollIndicators(.hidden)
             .refreshable {
                 await store.reload()
+            }
+            .task(id: prefetchIDs) {
+                await ThumbnailLoader.shared.startCaching(
+                    identifiers: prefetchIDs,
+                    targetSize: CGSize(width: 220, height: 220)
+                )
             }
 
             if store.isLoading {

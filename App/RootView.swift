@@ -71,17 +71,24 @@ struct RootView: View {
                     onOpenSwipe: { screen = .swipe },
                     onOpenSettings: { screen = .settings }
                 )
+                .transition(.opacity)
             case .compress:
                 CompressView(onClose: { screen = .home })
+                    .transition(.opacity)
             case .duplicates:
                 DuplicatesView(onClose: { screen = .home })
+                    .transition(.opacity)
             case .clutter:
                 ClutterView(onClose: { screen = .home })
+                    .transition(.opacity)
             case .swipe:
                 SwipeReviewView(onClose: { screen = .home })
+                    .transition(.opacity)
             case .settings:
                 SettingsView(onClose: { screen = .home })
+                    .transition(.opacity)
             }
         }
+        .animation(.easeInOut(duration: 0.18), value: screen)
     }
 }

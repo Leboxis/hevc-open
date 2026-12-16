@@ -119,6 +119,7 @@ struct ClutterView: View {
     var body: some View {
         let snapshot = makeSnapshot()
         let visible = sortOrder.sorted(snapshot.byCategory[category] ?? [], options: store.compressionOptions)
+        let prefetchIDs = visible.prefix(40).map(\.id)
 
         ZStack {
             Theme.background.ignoresSafeArea()
@@ -156,6 +157,12 @@ struct ClutterView: View {
                 .padding(.bottom, 110)
             }
             .scrollIndicators(.hidden)
+            .task(id: prefetchIDs) {
+                await ThumbnailLoader.shared.startCaching(
+                    identifiers: prefetchIDs,
+                    targetSize: CGSize(width: 200, height: 200)
+                )
+            }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if !visible.isEmpty {

@@ -136,10 +136,11 @@ struct MediaDetailsSheet: View {
         ZStack {
             Theme.background
 
-            MediaThumbnail(identifier: item.id, targetSize: CGSize(width: 300, height: 600))
-                .scaleEffect(1.5)
-                .blur(radius: 60)
-                .opacity(0.55)
+            BlurredBackdrop(
+                identifier: item.id,
+                targetSize: CGSize(width: 300, height: 600),
+                opacity: 0.55
+            )
 
             LinearGradient(
                 colors: [.black.opacity(0.45), .black.opacity(0.82)],

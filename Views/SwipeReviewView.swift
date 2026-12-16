@@ -94,11 +94,7 @@ struct SwipeReviewView: View {
             Theme.background
 
             if useBlurredBackground, let item = current {
-                MediaThumbnail(identifier: item.id, targetSize: CGSize(width: 240, height: 420))
-                    .scaleEffect(1.4)
-                    .blur(radius: 55)
-                    .opacity(0.45)
-                    .animation(.easeInOut(duration: 0.25), value: item.id)
+                BlurredBackdrop(identifier: item.id, opacity: 0.45)
             }
 
             LinearGradient(
@@ -453,9 +449,12 @@ private struct SwipeCardContent: View {
                 if fillCard {
                     cardImage(contentMode: .fill, size: proxy.size)
                 } else {
-                    cardImage(contentMode: .fill, size: proxy.size)
-                        .blur(radius: 22)
-                        .overlay(Color.black.opacity(0.35))
+                    BlurredBackdrop(
+                        identifier: item.id,
+                        targetSize: CGSize(width: 420, height: 560),
+                        opacity: 1
+                    )
+                    .overlay(Color.black.opacity(0.35))
                     cardImage(contentMode: .fit, size: proxy.size)
                 }
 

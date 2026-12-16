@@ -194,6 +194,8 @@ struct DuplicatesView: View {
         }
         .task {
             if !store.hasScannedDuplicates, !store.isScanningDuplicates, store.items.count > 1 {
+                try? await Task.sleep(for: .milliseconds(400))
+                guard !Task.isCancelled else { return }
                 await store.scanDuplicates()
             }
             if buckets.exact.isEmpty, !buckets.near.isEmpty {
