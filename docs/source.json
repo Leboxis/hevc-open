@@ -22,6 +22,14 @@
       "screenshots": [],
       "versions": [
         {
+          "version": "0.4.0",
+          "date": "2026-12-16",
+          "localizedDescription": "Add compression levels and apply their limits in the encoders",
+          "downloadURL": "https://github.com/Leboxis/hevc-open/releases/download/v0.4.0/HEVCutOpen.ipa",
+          "size": 552447,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "0.3.6",
           "date": "2026-12-16",
           "localizedDescription": "Say why a compression failed",
