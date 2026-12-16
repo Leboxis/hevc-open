@@ -1,24 +1,32 @@
 import SwiftUI
 
+enum HomeRoute: Hashable {
+    case compress
+}
+
 struct RootView: View {
     @State private var store = LibraryStore()
+    @State private var path: [HomeRoute] = []
     @Environment(\.scenePhase) private var scenePhase
+    @Namespace private var zoomNamespace
 
     var body: some View {
         Group {
             if store.authorization.canReadLibrary {
-                TabView(selection: $store.selectedTab) {
-                    CompressView(tab: .videos)
-                        .tabItem {
-                            Label(MediaTab.videos.title, systemImage: MediaTab.videos.icon)
+                NavigationStack(path: $path) {
+                    HomeView(
+                        zoomNamespace: zoomNamespace,
+                        onOpenCompress: { path.append(.compress) }
+                    )
+                    .navigationDestination(for: HomeRoute.self) { route in
+                        switch route {
+                        case .compress:
+                            CompressView()
+                                .navigationTransition(
+                                    .zoom(sourceID: HomeRoute.compress, in: zoomNamespace)
+                                )
                         }
-                        .tag(MediaTab.videos)
-
-                    CompressView(tab: .photos)
-                        .tabItem {
-                            Label(MediaTab.photos.title, systemImage: MediaTab.photos.icon)
-                        }
-                        .tag(MediaTab.photos)
+                    }
                 }
                 .tint(Theme.blue)
             } else if store.authorization == .notDetermined {

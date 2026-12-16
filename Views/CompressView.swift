@@ -2,16 +2,13 @@ import SwiftUI
 import UIKit
 
 struct CompressView: View {
-    let tab: MediaTab
-
     @Environment(LibraryStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
 
     @State private var selectedItem: MediaItem?
-    @State private var showSettings = false
-    @State private var showDuplicates = false
-    @State private var showSort = false
-    @State private var showFilter = false
+    @State private var showVideoSettings = false
+    @State private var showPhotoSettings = false
     @State private var showDeleteConfirmation = false
 
     private let columns = [
@@ -19,39 +16,26 @@ struct CompressView: View {
         GridItem(.flexible(), spacing: 12)
     ]
 
-    private var tabItems: [MediaItem] {
-        store.visibleItems(for: tab)
-    }
-
-    private var tabSummary: LibrarySummary {
-        store.visibleSummary(for: tab)
-    }
-
     var body: some View {
-        @Bindable var store = store
-
         ZStack {
             Theme.background.ignoresSafeArea()
 
             ScrollView {
-                VStack(spacing: 20) {
-                    GlassNavHeader(
-                        title: tab.title,
-                        onSort: { showSort = true },
-                        onFilter: { showFilter = true },
-                        onSettings: { showSettings = true }
-                    )
+                VStack(spacing: 16) {
+                    navigationBar
 
                     HeroSavingsCard(
-                        summary: tabSummary,
+                        summary: store.visibleSummary,
                         isRunning: store.isCompressing,
                         isPaused: isPaused,
                         action: handlePrimary
                     )
                     .padding(.horizontal, 16)
 
-                    duplicatesLink
-                        .padding(.horizontal, 16)
+                    if store.filter.isActive {
+                        activeFilterRow
+                            .padding(.horizontal, 16)
+                    }
 
                     if store.authorization == .limited {
                         limitedBanner
@@ -70,6 +54,7 @@ struct CompressView: View {
                 loadingOverlay
             }
         }
+        .toolbar(.hidden, for: .navigationBar)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if store.isCompressing, let job = store.currentJob {
                 FloatingProgressBar(
@@ -85,40 +70,17 @@ struct CompressView: View {
         .sheet(item: $selectedItem) { item in
             MediaDetailsSheet(item: item)
         }
-        .sheet(isPresented: $showSettings) {
-            SettingsView()
+        .sheet(isPresented: $showVideoSettings) {
+            VideoCompressionSheet()
         }
-        .fullScreenCover(isPresented: $showDuplicates) {
-            DuplicatesView()
+        .sheet(isPresented: $showPhotoSettings) {
+            PhotoCompressionSheet()
         }
-        .sheet(isPresented: $store.showSummary) {
+        .sheet(isPresented: Binding(
+            get: { store.showSummary },
+            set: { store.showSummary = $0 }
+        )) {
             CompressionSummarySheet(stats: store.stats)
-        }
-        .sheet(isPresented: $showSort) {
-            OptionPickerSheet(
-                title: "Sort by",
-                options: MediaSortOrder.allCases.map {
-                    PickerOption(id: $0.id, label: $0.label, icon: $0.icon)
-                },
-                selectedID: store.sortOrder.id
-            ) { identifier in
-                if let order = MediaSortOrder(rawValue: identifier) {
-                    store.sortOrder = order
-                }
-            }
-        }
-        .sheet(isPresented: $showFilter) {
-            OptionPickerSheet(
-                title: "Filter",
-                options: MediaFilter.filters(for: tab).map {
-                    PickerOption(id: $0.id, label: $0.label, icon: $0.icon)
-                },
-                selectedID: store.filter.id
-            ) { identifier in
-                if let filter = MediaFilter(rawValue: identifier) {
-                    store.filter = filter
-                }
-            }
         }
         .confirmationDialog(
             "Delete originals after compression?",
@@ -136,7 +98,256 @@ struct CompressView: View {
             if store.items.isEmpty, store.authorization.canReadLibrary {
                 await store.reload()
             }
+            await store.loadAlbums()
         }
+    }
+
+    private var navigationBar: some View {
+        HStack(spacing: 10) {
+            CircleIconButton(systemName: "chevron.left", size: 40) {
+                dismiss()
+            }
+
+            Spacer(minLength: 6)
+
+            HStack(spacing: 0) {
+                Menu {
+                    sortMenu
+                } label: {
+                    menuIcon("arrow.up.arrow.down")
+                }
+
+                Menu {
+                    filterMenu
+                } label: {
+                    menuIcon("line.3.horizontal.decrease")
+                        .overlay(alignment: .topTrailing) {
+                            if store.filter.isActive {
+                                Circle()
+                                    .fill(Theme.blue)
+                                    .frame(width: 7, height: 7)
+                                    .offset(x: -7, y: 8)
+                            }
+                        }
+                }
+            }
+            .padding(3)
+            .background(.ultraThinMaterial, in: Capsule())
+            .overlay(Capsule().stroke(Theme.stroke, lineWidth: 1))
+
+            Menu {
+                compressionMenu
+            } label: {
+                Image(systemName: "gearshape")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 40, height: 40)
+                    .background(.ultraThinMaterial, in: Circle())
+                    .overlay(Circle().stroke(Theme.stroke, lineWidth: 1))
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 8)
+    }
+
+    private func menuIcon(_ systemName: String) -> some View {
+        Image(systemName: systemName)
+            .font(.system(size: 15, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(width: 40, height: 40)
+            .contentShape(Circle())
+    }
+
+    @ViewBuilder
+    private var sortMenu: some View {
+        Section("Sort") {
+            Picker("Sort", selection: sortBinding) {
+                ForEach(MediaSortOrder.allCases) { order in
+                    Label(order.label, systemImage: order.icon).tag(order)
+                }
+            }
+            .pickerStyle(.inline)
+        }
+    }
+
+    @ViewBuilder
+    private var filterMenu: some View {
+        Section("Type") {
+            Picker("Type", selection: typeBinding) {
+                ForEach(MediaTypeFilter.allCases) { type in
+                    Label(type.label, systemImage: type.icon).tag(type)
+                }
+            }
+            .pickerStyle(.inline)
+        }
+
+        Section("Filters") {
+            Toggle("Hide optimized", isOn: excludeOptimizedBinding)
+
+            Menu {
+                Picker("Date", selection: dateBinding) {
+                    ForEach(MediaDateWindow.allCases) { window in
+                        Text(window.label).tag(window)
+                    }
+                }
+                .pickerStyle(.inline)
+            } label: {
+                Label("Date", systemImage: "calendar")
+            }
+
+            Menu {
+                Picker("Category", selection: categoryBinding) {
+                    ForEach(MediaCategory.allCases) { category in
+                        Label(category.label, systemImage: category.icon).tag(category)
+                    }
+                }
+                .pickerStyle(.inline)
+            } label: {
+                Label("Category", systemImage: "square.stack")
+            }
+
+            Menu {
+                Button {
+                    Task { await store.selectAlbum(nil) }
+                } label: {
+                    Label("All albums", systemImage: store.filter.albumID == nil ? "checkmark" : "rectangle.stack")
+                }
+
+                ForEach(store.availableAlbums) { album in
+                    Button {
+                        Task { await store.selectAlbum(album.id) }
+                    } label: {
+                        Label(
+                            "\(album.title) (\(album.count))",
+                            systemImage: store.filter.albumID == album.id ? "checkmark" : "rectangle.stack"
+                        )
+                    }
+                }
+            } label: {
+                Label("Album", systemImage: "rectangle.stack")
+            }
+
+            Menu {
+                Picker("Exclude", selection: exclusionBinding) {
+                    ForEach(MediaExclusion.allCases) { exclusion in
+                        Text(exclusion.label).tag(exclusion)
+                    }
+                }
+                .pickerStyle(.inline)
+            } label: {
+                Label("Exclude", systemImage: "eye.slash")
+            }
+
+            if store.filter.isActive {
+                Button(role: .destructive) {
+                    Task { await store.resetFilter() }
+                } label: {
+                    Label("Clear filters", systemImage: "xmark.circle")
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var compressionMenu: some View {
+        Button {
+            showVideoSettings = true
+        } label: {
+            Label("Video compression · \(store.videoSettings.level.title)", systemImage: "video")
+        }
+
+        Button {
+            showPhotoSettings = true
+        } label: {
+            Label("Photo compression · \(store.photoSettings.level.title)", systemImage: "photo")
+        }
+
+        Divider()
+
+        Button(role: .destructive) {
+            store.resetCompressionDefaults()
+        } label: {
+            Label("Reset to defaults", systemImage: "arrow.counterclockwise")
+        }
+    }
+
+    private var sortBinding: Binding<MediaSortOrder> {
+        Binding(get: { store.sortOrder }, set: { store.sortOrder = $0 })
+    }
+
+    private var typeBinding: Binding<MediaTypeFilter> {
+        Binding(get: { store.filter.type }, set: { store.filter.type = $0 })
+    }
+
+    private var dateBinding: Binding<MediaDateWindow> {
+        Binding(get: { store.filter.dateWindow }, set: { store.filter.dateWindow = $0 })
+    }
+
+    private var categoryBinding: Binding<MediaCategory> {
+        Binding(get: { store.filter.category }, set: { store.filter.category = $0 })
+    }
+
+    private var exclusionBinding: Binding<MediaExclusion> {
+        Binding(get: { store.filter.exclusion }, set: { store.filter.exclusion = $0 })
+    }
+
+    private var excludeOptimizedBinding: Binding<Bool> {
+        Binding(get: { store.filter.excludeOptimized }, set: { store.filter.excludeOptimized = $0 })
+    }
+
+    private var activeFilterRow: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "line.3.horizontal.decrease.circle.fill")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Theme.blue)
+
+            Text(filterSummary)
+                .font(.caption)
+                .foregroundStyle(Theme.secondaryText)
+                .lineLimit(1)
+
+            Spacer(minLength: 6)
+
+            Text("\(store.filteredCount)")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.white)
+
+            Button {
+                Task { await store.resetFilter() }
+            } label: {
+                Text("Clear")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Theme.blue)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .surfaceCard(cornerRadius: 18)
+    }
+
+    private var filterSummary: String {
+        var parts: [String] = []
+        if store.filter.type != .all {
+            parts.append(store.filter.type.label)
+        }
+        if store.filter.dateWindow != .any {
+            parts.append(store.filter.dateWindow.label)
+        }
+        if store.filter.category != .any {
+            parts.append(store.filter.category.label)
+        }
+        if store.filter.excludeOptimized {
+            parts.append("Hiding optimized")
+        }
+        if store.filter.exclusion != .none {
+            parts.append("No \(store.filter.exclusion.label.lowercased())")
+        }
+        if let albumID = store.filter.albumID,
+           let album = store.availableAlbums.first(where: { $0.id == albumID }) {
+            parts.append(album.title)
+        }
+        return parts.isEmpty ? "All media" : parts.joined(separator: " · ")
     }
 
     private var isPaused: Bool {
@@ -146,12 +357,12 @@ struct CompressView: View {
 
     @ViewBuilder
     private var grid: some View {
-        if tabItems.isEmpty {
+        if store.visibleItems.isEmpty {
             emptyState
                 .padding(.horizontal, 16)
         } else {
             LazyVGrid(columns: columns, spacing: 12) {
-                ForEach(tabItems) { item in
+                ForEach(store.visibleItems) { item in
                     MediaGridCard(
                         item: item,
                         estimate: store.estimate(for: item),
@@ -165,51 +376,32 @@ struct CompressView: View {
         }
     }
 
-    private var duplicatesLink: some View {
-        Button {
-            showDuplicates = true
-        } label: {
-            HStack(spacing: 12) {
-                Image(systemName: "square.on.square")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(Theme.blue)
-                    .frame(width: 24)
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Duplicate cleaner")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.white)
-                    Text("Exact and similar media, on-device")
-                        .font(.caption)
-                        .foregroundStyle(Theme.secondaryText)
-                }
-
-                Spacer()
-
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(Theme.secondaryText)
-            }
-            .padding(14)
-            .surfaceCard(cornerRadius: 18)
-        }
-        .buttonStyle(.plain)
-    }
-
     private var emptyState: some View {
         VStack(spacing: 14) {
-            Image(systemName: tab == .videos ? "video.slash" : "photo.on.rectangle.angled")
+            Image(systemName: "photo.on.rectangle.angled")
                 .font(.system(size: 28, weight: .light))
                 .foregroundStyle(Theme.secondaryText)
 
-            Text(tab == .videos ? "No videos found" : "No photos found")
+            Text(store.items.isEmpty ? "No media found" : "No media matches this filter")
                 .font(.headline)
                 .foregroundStyle(.white)
 
-            Text("Your library is empty, or this filter matches nothing.")
-                .font(.subheadline)
-                .foregroundStyle(Theme.secondaryText)
-                .multilineTextAlignment(.center)
+            Text(
+                store.items.isEmpty
+                    ? "Your library is empty, or it is still being read."
+                    : "Adjust or clear the filters to see your media again."
+            )
+            .font(.subheadline)
+            .foregroundStyle(Theme.secondaryText)
+            .multilineTextAlignment(.center)
+
+            if store.filter.isActive {
+                Button("Clear filters") {
+                    Task { await store.resetFilter() }
+                }
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Theme.blue)
+            }
 
             Button("Reload library") {
                 Task { await store.reload() }

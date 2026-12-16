@@ -36,13 +36,6 @@ final class LibraryStore {
         didSet { Self.persist(photoSettings, forKey: Keys.photoSettings) }
     }
 
-    var selectedTab: MediaTab = .videos {
-        didSet {
-            if !MediaFilter.filters(for: selectedTab).contains(filter) {
-                filter = .all
-            }
-        }
-    }
     var sortOrder: MediaSortOrder = .newest {
         didSet {
             if sortOrder == .random {
@@ -51,7 +44,9 @@ final class LibraryStore {
         }
     }
     private var sortSeed = 0
-    var filter: MediaFilter = .all
+    var filter = MediaFilter()
+    var albumIdentifiers: Set<String>?
+    var availableAlbums: [MediaAlbum] = []
     var isLoading = false
     var loadedCount = 0
     var scanTotal = 0
@@ -118,11 +113,7 @@ final class LibraryStore {
     }
 
     var visibleItems: [MediaItem] {
-        visibleItems(for: selectedTab)
-    }
-
-    func visibleItems(for tab: MediaTab) -> [MediaItem] {
-        let filtered = items.filter { tab.matches($0) && filter.matches($0) }
+        let filtered = items.filter { filter.matches($0, albumIdentifiers: albumIdentifiers) }
         return sortOrder.sorted(
             filtered,
             preset: preset,
@@ -133,17 +124,36 @@ final class LibraryStore {
     }
 
     var visibleSummary: LibrarySummary {
-        visibleSummary(for: selectedTab)
-    }
-
-    func visibleSummary(for tab: MediaTab) -> LibrarySummary {
         LibrarySummary(
-            items: visibleItems(for: tab),
+            items: visibleItems,
             preset: preset,
             videoQuality: quality,
             imageQuality: imageQuality
         )
     }
+
+    var filteredCount: Int { visibleItems.count }
+
+    func loadAlbums() async {
+        guard authorization.canReadLibrary else { return }
+        availableAlbums = await library.albums()
+    }
+
+    func selectAlbum(_ identifier: String?) async {
+        filter.albumID = identifier
+        guard let identifier else {
+            albumIdentifiers = nil
+            return
+        }
+        albumIdentifiers = await library.identifiers(inAlbum: identifier)
+    }
+
+    func resetFilter() async {
+        filter = MediaFilter()
+        albumIdentifiers = nil
+    }
+
+    var hasNoMatch: Bool { !items.isEmpty && visibleItems.isEmpty }
 
     var previewVideo: MediaItem? {
         items.filter(\.isVideo).max { $0.byteCount < $1.byteCount }
