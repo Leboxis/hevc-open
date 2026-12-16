@@ -502,7 +502,7 @@ struct MediaDetailsSheet: View {
     }
 
     @MainActor
-    private func refreshPlayback() async {
+    private func refreshPlayback() {
         guard let player else { return }
         isPlaying = player.rate > 0
         guard !isScrubbing else { return }
