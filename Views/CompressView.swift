@@ -69,7 +69,8 @@ struct CompressView: View {
                                 CompressGridTile(
                                     item: item,
                                     estimate: store.estimate(for: item),
-                                    onTap: { selectedItem = item }
+                                    onCompress: { compress(item) },
+                                    onShowDetails: { selectedItem = item }
                                 )
                                 .equatable()
                             }
@@ -470,6 +471,13 @@ struct CompressView: View {
         return "Lecture de votre bibliothèque…"
     }
 
+    private func compress(_ item: MediaItem) {
+        guard !store.isCompressing else { return }
+        Task {
+            await store.startCompression(deleteOriginalsApproved: false, items: [item])
+        }
+    }
+
     private func handlePrimary() {
         if store.isCompressing {
             Task { await store.stopCompression() }
@@ -484,7 +492,8 @@ struct CompressView: View {
 private struct CompressGridTile: View, Equatable {
     let item: MediaItem
     let estimate: CompressionEstimate
-    let onTap: () -> Void
+    let onCompress: () -> Void
+    let onShowDetails: () -> Void
 
     @Environment(LibraryStore.self) private var store
 
@@ -503,7 +512,7 @@ private struct CompressGridTile: View, Equatable {
     }
 
     var body: some View {
-        Button(action: onTap) {
+        Button(action: onCompress) {
             ZStack {
                 MediaThumbnail(identifier: item.id, targetSize: CGSize(width: 220, height: 220))
                     .frame(height: 174)
@@ -524,12 +533,8 @@ private struct CompressGridTile: View, Equatable {
                                 .shadow(color: .black.opacity(0.5), radius: 3)
                         }
                         Spacer()
-                        Image(systemName: "info")
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundStyle(.white)
+                        Color.clear
                             .frame(width: 26, height: 26)
-                            .background(.black.opacity(0.45), in: Circle())
-                            .overlay(Circle().stroke(Color.white.opacity(0.18), lineWidth: 1))
                     }
                     .padding(10)
 
@@ -580,5 +585,18 @@ private struct CompressGridTile: View, Equatable {
             .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         }
         .buttonStyle(.plain)
+        .overlay(alignment: .topTrailing) {
+            Button(action: onShowDetails) {
+                Image(systemName: "info")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 26, height: 26)
+                    .background(.black.opacity(0.45), in: Circle())
+                    .overlay(Circle().stroke(Color.white.opacity(0.18), lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+            .padding(10)
+            .accessibilityLabel("Détails du média")
+        }
     }
 }
