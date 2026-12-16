@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 
 struct SwipeReviewView: View {
@@ -12,6 +13,7 @@ struct SwipeReviewView: View {
     @State private var useBlurredBackground = true
     @State private var showDeleteConfirmation = false
     @State private var programmaticDirection: SwipeDirection?
+    @State private var addedAlbumName: String?
 
     private var queue: [MediaItem] {
         let deletedSet = Set(queuedDeleteIDs)
@@ -33,6 +35,8 @@ struct SwipeReviewView: View {
             VStack(spacing: 14) {
                 navigationBar
 
+                albumStrip(current: current)
+
                 if let item = current {
                     ZStack {
                         if let next {
@@ -40,8 +44,7 @@ struct SwipeReviewView: View {
                                 item: next,
                                 reviewedCount: reviewedCount + 1,
                                 totalCount: totalCount,
-                                fillCard: fillCard,
-                                onToggleFavorite: {}
+                                fillCard: fillCard
                             )
                             .scaleEffect(0.95)
                             .opacity(0.65)
@@ -55,15 +58,14 @@ struct SwipeReviewView: View {
                             fillCard: fillCard,
                             programmaticDirection: $programmaticDirection,
                             onKeep: { commitKeep(item) },
-                            onTrash: { commitTrash(item) },
-                            onToggleFavorite: { Task { await store.toggleFavorite(item) } }
+                            onTrash: { commitTrash(item) }
                         )
                         .id(item.id)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .padding(.horizontal, 16)
 
-                    bottomControls
+                    bottomControls(item: item)
                         .padding(.bottom, 14)
                 } else {
                     emptyState
@@ -85,6 +87,9 @@ struct SwipeReviewView: View {
             Button("Annuler", role: .cancel) {}
         } message: {
             Text("Ils rejoignent Supprimés récemment pendant 30 jours.")
+        }
+        .task {
+            await store.loadAlbums()
         }
     }
 
@@ -225,8 +230,8 @@ struct SwipeReviewView: View {
         .padding(.top, 8)
     }
 
-    private var bottomControls: some View {
-        HStack(spacing: 22) {
+    private func bottomControls(item: MediaItem) -> some View {
+        HStack(spacing: 18) {
             Button {
                 if !queuedDeleteIDs.isEmpty {
                     showDeleteConfirmation = true
@@ -275,6 +280,83 @@ struct SwipeReviewView: View {
                     .background(Color(hex: 0x528A5B), in: Circle())
             }
             .buttonStyle(.plain)
+
+            Button {
+                Task { await store.toggleFavorite(item) }
+            } label: {
+                Image(systemName: item.isFavorite ? "heart.fill" : "heart")
+                    .font(.system(size: 21, weight: .semibold))
+                    .foregroundStyle(item.isFavorite ? Theme.red : .white.opacity(0.95))
+                    .frame(width: 52, height: 52)
+                    .background(.ultraThinMaterial, in: Circle())
+                    .overlay(
+                        Circle().stroke(
+                            item.isFavorite ? Theme.red.opacity(0.5) : Theme.stroke,
+                            lineWidth: 1
+                        )
+                    )
+            }
+            .buttonStyle(.plain)
+            .animation(.easeInOut(duration: 0.18), value: item.isFavorite)
+            .accessibilityLabel(item.isFavorite ? "Retirer des favoris" : "Ajouter aux favoris")
+        }
+    }
+
+    @ViewBuilder
+    private func albumStrip(current: MediaItem?) -> some View {
+        if current != nil, !store.availableAlbums.isEmpty {
+            ZStack {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(store.availableAlbums) { album in
+                            Button {
+                                add(current, to: album)
+                            } label: {
+                                Text(album.title)
+                                    .font(.system(size: 12, weight: .medium))
+                                    .foregroundStyle(.white.opacity(0.82))
+                                    .lineLimit(1)
+                                    .padding(.horizontal, 11)
+                                    .padding(.vertical, 6)
+                                    .background(Color.white.opacity(0.07), in: Capsule())
+                                    .overlay(Capsule().stroke(Theme.stroke, lineWidth: 1))
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Ajouter à l'album \(album.title)")
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                }
+
+                if let addedAlbumName {
+                    Text("Ajouté à \(addedAlbumName)")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(Theme.green.opacity(0.88), in: Capsule())
+                        .transition(.opacity)
+                }
+            }
+            .frame(height: 30)
+        }
+    }
+
+    private func add(_ item: MediaItem?, to album: MediaAlbum) {
+        guard let item else { return }
+        Task {
+            let added = await store.addToAlbum(album.id, item: item)
+            guard added else { return }
+            withAnimation(.easeInOut(duration: 0.18)) {
+                addedAlbumName = album.title
+            }
+            try? await Task.sleep(for: .seconds(1.6))
+            withAnimation(.easeInOut(duration: 0.18)) {
+                if addedAlbumName == album.title {
+                    addedAlbumName = nil
+                }
+            }
         }
     }
 
@@ -362,7 +444,6 @@ private struct DraggableSwipeCard: View {
     @Binding var programmaticDirection: SwipeDirection?
     let onKeep: () -> Void
     let onTrash: () -> Void
-    let onToggleFavorite: () -> Void
 
     @State private var dragOffset: CGSize = .zero
     @State private var isCommitting = false
@@ -373,7 +454,7 @@ private struct DraggableSwipeCard: View {
             reviewedCount: reviewedCount,
             totalCount: totalCount,
             fillCard: fillCard,
-            onToggleFavorite: onToggleFavorite
+            playbackEnabled: true
         )
         .overlay {
             if dragOffset.width > 30 {
@@ -441,7 +522,12 @@ private struct SwipeCardContent: View {
     let reviewedCount: Int
     let totalCount: Int
     let fillCard: Bool
-    let onToggleFavorite: () -> Void
+    var playbackEnabled = false
+
+    @State private var player: AVPlayer?
+    @State private var playbackURL: URL?
+    @State private var isPlaying = false
+    @State private var isLoadingVideo = false
 
     var body: some View {
         GeometryReader { proxy in
@@ -456,6 +542,12 @@ private struct SwipeCardContent: View {
                     )
                     .overlay(Color.black.opacity(0.35))
                     cardImage(contentMode: .fit, size: proxy.size)
+                }
+
+                if let player {
+                    PlayerSurface(player: player)
+                        .frame(width: proxy.size.width, height: proxy.size.height)
+                        .transition(.opacity)
                 }
 
                 LinearGradient(
@@ -509,17 +601,12 @@ private struct SwipeCardContent: View {
                         }
 
                         Spacer()
-
-                        Button(action: onToggleFavorite) {
-                            Image(systemName: item.isFavorite ? "heart.fill" : "heart")
-                                .font(.system(size: 17, weight: .semibold))
-                                .foregroundStyle(item.isFavorite ? Theme.red : .white)
-                                .frame(width: 42, height: 42)
-                                .background(.black.opacity(0.45), in: Circle())
-                        }
-                        .buttonStyle(.plain)
                     }
                     .padding(16)
+                }
+
+                if playbackEnabled, item.isVideo {
+                    playButton
                 }
             }
         }
@@ -528,6 +615,31 @@ private struct SwipeCardContent: View {
             RoundedRectangle(cornerRadius: 28, style: .continuous)
                 .stroke(Color.white.opacity(0.12), lineWidth: 1)
         )
+        .onDisappear { stopPlayback() }
+    }
+
+    private var playButton: some View {
+        Button {
+            togglePlayback()
+        } label: {
+            Group {
+                if isLoadingVideo {
+                    ProgressView()
+                        .tint(.white)
+                } else {
+                    Image(systemName: isPlaying ? "pause.fill" : "play.fill")
+                        .font(.system(size: 24, weight: .bold))
+                        .foregroundStyle(.white)
+                }
+            }
+            .frame(width: 64, height: 64)
+            .background(.black.opacity(0.45), in: Circle())
+            .overlay(Circle().stroke(Color.white.opacity(0.32), lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .opacity(isPlaying ? 0.45 : 1)
+        .animation(.easeInOut(duration: 0.2), value: isPlaying)
+        .accessibilityLabel(isPlaying ? "Mettre en pause" : "Lire la vidéo")
     }
 
     private func cardImage(contentMode: ContentMode, size: CGSize) -> some View {
@@ -538,5 +650,46 @@ private struct SwipeCardContent: View {
         )
         .frame(width: size.width, height: size.height)
         .clipped()
+    }
+
+    @MainActor
+    private func togglePlayback() {
+        guard item.isVideo else { return }
+
+        if let player {
+            if player.rate > 0 {
+                player.pause()
+                isPlaying = false
+            } else {
+                player.play()
+                isPlaying = true
+            }
+            return
+        }
+
+        isLoadingVideo = true
+        Task {
+            defer { isLoadingVideo = false }
+            guard let source = await AppServices.library.videoSource(for: item.id) else { return }
+            if source.isTemporary {
+                playbackURL = source.url
+            }
+            let newPlayer = AVPlayer(url: source.url)
+            newPlayer.actionAtItemEnd = .pause
+            player = newPlayer
+            newPlayer.play()
+            isPlaying = true
+        }
+    }
+
+    @MainActor
+    private func stopPlayback() {
+        player?.pause()
+        player = nil
+        isPlaying = false
+        if let playbackURL {
+            try? FileManager.default.removeItem(at: playbackURL)
+            self.playbackURL = nil
+        }
     }
 }

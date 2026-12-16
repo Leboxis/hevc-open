@@ -506,7 +506,6 @@ private struct CompressGridTile: View, Equatable {
         Button(action: onTap) {
             ZStack {
                 MediaThumbnail(identifier: item.id, targetSize: CGSize(width: 220, height: 220))
-                    .frame(maxWidth: .infinity)
                     .frame(height: 174)
                     .clipped()
 
@@ -571,12 +570,14 @@ private struct CompressGridTile: View, Equatable {
                     }
                 }
             }
+            .frame(maxWidth: .infinity)
             .frame(height: 174)
             .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 20, style: .continuous)
                     .stroke(Theme.stroke, lineWidth: 1)
             )
+            .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         }
         .buttonStyle(.plain)
     }

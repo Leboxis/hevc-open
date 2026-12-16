@@ -73,8 +73,17 @@ final class LibraryStore {
     var stats = CompressionStats()
     var failedJobs: [CompressionJob] = []
     var showSummary = false
-    var pendingDeleteOriginals: [MediaItem] = []
-    private var currentRunDeletesOriginals = false
+    var dismissedOriginalIDs: Set<String> = []
+
+    var pendingDeleteOriginals: [MediaItem] {
+        let dismissed = dismissedOriginalIDs
+        return items.filter { item in
+            guard !dismissed.contains(item.id) else { return false }
+            guard let job = activeJobs[item.id] else { return false }
+            guard case .completed = job.phase else { return false }
+            return true
+        }
+    }
 
     var duplicates: [DuplicateGroup] = []
     var selectedDuplicateIDs: Set<String> = []
@@ -410,6 +419,7 @@ final class LibraryStore {
 
     func clearAllLocalData() {
         handledIdentifiers.removeAll()
+        dismissedOriginalIDs.removeAll()
         duplicates.removeAll()
         selectedDuplicateIDs.removeAll()
         hasScannedDuplicates = false
@@ -424,7 +434,7 @@ final class LibraryStore {
         do {
             try await library.deleteAssets(identifiers: identifiers)
             items.removeAll { idSet.contains($0.id) }
-            pendingDeleteOriginals.removeAll { idSet.contains($0.id) }
+            dismissedOriginalIDs.subtract(idSet)
             handledIdentifiers.subtract(idSet)
             await reload(showLoadingOverlay: false)
         } catch {
@@ -483,10 +493,7 @@ final class LibraryStore {
         options.originalsDeletionApproved = autoDeletesOriginals
 
         let started = await queue.enqueue(items: candidates, options: options)
-        if started {
-            currentRunDeletesOriginals = autoDeletesOriginals
-            pendingDeleteOriginals = []
-        } else {
+        if !started {
             errorMessage = "Une compression est déjà en cours."
         }
     }
@@ -562,7 +569,7 @@ final class LibraryStore {
         do {
             try await library.deleteAssets(identifiers: [item.id])
             items.removeAll { $0.id == item.id }
-            pendingDeleteOriginals.removeAll { $0.id == item.id }
+            dismissedOriginalIDs.remove(item.id)
             handledIdentifiers.remove(item.id)
             await reload(showLoadingOverlay: false)
         } catch {
@@ -570,11 +577,14 @@ final class LibraryStore {
         }
     }
 
-    func addToAlbum(_ albumID: String, item: MediaItem) async {
+    @discardableResult
+    func addToAlbum(_ albumID: String, item: MediaItem) async -> Bool {
         do {
             try await library.addAssets([item.id], toAlbum: albumID)
+            return true
         } catch {
             errorMessage = error.localizedDescription
+            return false
         }
     }
 
@@ -590,7 +600,7 @@ final class LibraryStore {
     func deleteOriginal(_ item: MediaItem) async {
         do {
             try await library.deleteAssets(identifiers: [item.id])
-            pendingDeleteOriginals.removeAll { $0.id == item.id }
+            dismissedOriginalIDs.insert(item.id)
             await reload()
         } catch {
             errorMessage = error.localizedDescription
@@ -603,7 +613,7 @@ final class LibraryStore {
 
         do {
             try await library.deleteAssets(identifiers: identifiers)
-            pendingDeleteOriginals.removeAll()
+            dismissedOriginalIDs.formUnion(identifiers)
             await reload()
         } catch {
             errorMessage = error.localizedDescription
@@ -611,7 +621,7 @@ final class LibraryStore {
     }
 
     func dismissPendingDeleteOriginals() {
-        pendingDeleteOriginals.removeAll()
+        dismissedOriginalIDs.formUnion(pendingDeleteOriginals.map(\.id))
     }
 
     func toggleFavorite(_ item: MediaItem) async {
@@ -656,6 +666,7 @@ final class LibraryStore {
                 currentJob = nil
                 stats = CompressionStats()
                 failedJobs = []
+                dismissedOriginalIDs = []
 
             case .jobStarted(let job):
                 activeJobs[job.assetIdentifier] = job
@@ -690,17 +701,14 @@ final class LibraryStore {
                         handledIdentifiers.insert(output)
                     }
                 }
-                if case .completed = job.phase,
-                   !currentRunDeletesOriginals,
-                   let original = items.first(where: { $0.id == job.assetIdentifier }),
-                   !pendingDeleteOriginals.contains(where: { $0.id == original.id }) {
-                    pendingDeleteOriginals.append(original)
-                }
 
             case .jobFailed(let job):
                 activeJobs[job.assetIdentifier] = job
                 if currentJob?.id == job.id {
                     currentJob = nil
+                }
+                if !failedJobs.contains(where: { $0.assetIdentifier == job.assetIdentifier }) {
+                    failedJobs.append(job)
                 }
 
             case .queuePaused(let reason):

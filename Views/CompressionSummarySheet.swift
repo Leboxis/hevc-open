@@ -152,22 +152,25 @@ struct CompressionSummarySheet: View {
             .surfaceCard(cornerRadius: 20)
 
             if !failures.isEmpty {
-                VStack(alignment: .leading, spacing: 10) {
-                    ForEach(failures, id: \.id) { entry in
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(entry.name)
-                                .font(.footnote.weight(.semibold))
-                                .foregroundStyle(.white)
-                                .lineLimit(1)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 10) {
+                        ForEach(failures, id: \.id) { entry in
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(entry.name)
+                                    .font(.footnote.weight(.semibold))
+                                    .foregroundStyle(.white)
+                                    .lineLimit(1)
 
-                            Text(entry.reason)
-                                .font(.caption2)
-                                .foregroundStyle(Theme.secondaryText)
-                                .fixedSize(horizontal: false, vertical: true)
+                                Text(entry.reason)
+                                    .font(.caption2)
+                                    .foregroundStyle(Theme.secondaryText)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
+                .frame(maxHeight: 132)
                 .padding(16)
                 .surfaceCard(cornerRadius: 18)
                 .padding(.horizontal, 16)
