@@ -43,3 +43,5 @@ Everything runs locally. No networking code, no third-party SDK.
 ## License
 
 MIT.
+
+<!-- build-trigger -->
