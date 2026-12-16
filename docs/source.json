@@ -22,6 +22,14 @@
       "screenshots": [],
       "versions": [
         {
+          "version": "0.4.2",
+          "date": "2026-12-16",
+          "localizedDescription": "Répare la carte des détails vidéo et rend les erreurs de build visibles",
+          "downloadURL": "https://github.com/Leboxis/hevc-open/releases/download/v0.4.2/HEVCutOpen.ipa",
+          "size": 684944,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "0.4.1",
           "date": "2026-12-16",
           "localizedDescription": "Rebuild home screen, navigation and compression settings UI",
