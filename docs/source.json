@@ -22,6 +22,14 @@
       "screenshots": [],
       "versions": [
         {
+          "version": "0.4.5",
+          "date": "2026-12-16",
+          "localizedDescription": "Comparaison vidéo réelle, filtre par type et nettoyage des filtres",
+          "downloadURL": "https://github.com/Leboxis/hevc-open/releases/download/v0.4.5/HEVCutOpen.ipa",
+          "size": 727135,
+          "minOSVersion": "18.0"
+        },
+        {
           "version": "0.4.4",
           "date": "2026-12-16",
           "localizedDescription": "Corrige la ligne d'aperçu, masque les médias traités et ajoute la barre d'onglets",
