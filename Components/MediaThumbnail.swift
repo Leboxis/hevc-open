@@ -8,18 +8,17 @@ struct MediaThumbnail: View {
     @State private var image: UIImage?
 
     var body: some View {
-        ZStack {
-            Theme.surfaceElevated
-            if let image {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFill()
+        Theme.surfaceElevated
+            .overlay {
+                if let image {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFill()
+                }
             }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .clipped()
-        .task(id: identifier) {
-            image = await ThumbnailLoader.shared.image(for: identifier, targetSize: targetSize)
-        }
+            .clipped()
+            .task(id: identifier) {
+                image = await ThumbnailLoader.shared.image(for: identifier, targetSize: targetSize)
+            }
     }
 }
