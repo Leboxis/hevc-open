@@ -83,7 +83,7 @@ struct CompressView: View {
             }
         }
         .sheet(item: $selectedItem) { item in
-            VideoDetailsSheet(item: item)
+            MediaDetailsSheet(item: item)
         }
         .sheet(isPresented: $showSettings) {
             SettingsView()
