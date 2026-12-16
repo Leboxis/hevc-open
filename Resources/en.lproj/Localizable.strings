@@ -1,0 +1,171 @@
+/* App and shared */
+"Something went wrong" = "Something went wrong";
+"OK" = "OK";
+"Cancel" = "Cancel";
+"Done" = "Done";
+"Delete" = "Delete";
+"Clear" = "Clear";
+"Compare" = "Compare";
+"Manage" = "Manage";
+"Stop" = "Stop";
+"Paused" = "Paused";
+"Compress" = "Compress";
+"Custom" = "Custom";
+"Settings" = "Settings";
+"Version" = "Version";
+"Engine" = "Engine";
+"Output" = "Output";
+"Tools" = "Tools";
+"Privacy" = "Privacy";
+"About" = "About";
+"Compression" = "Compression";
+"Video" = "Video";
+"Photo" = "Photo";
+"Unknown" = "Unknown";
+"HEVC" = "HEVC";
+"HDR" = "HDR";
+
+/* Library tabs, filters and presets */
+"Videos" = "Videos";
+"Photos" = "Photos";
+"All" = "All";
+"Favorites" = "Favorites";
+"Newest first" = "Newest first";
+"Oldest first" = "Oldest first";
+"Largest first" = "Largest first";
+"Biggest savings" = "Biggest savings";
+"High quality" = "High quality";
+"Keeps fine detail and HDR" = "Keeps fine detail and HDR";
+"Balanced" = "Balanced";
+"Best size-to-quality ratio" = "Best size-to-quality ratio";
+"Maximum savings" = "Maximum savings";
+"Smallest files, softer detail" = "Smallest files, softer detail";
+"High" = "High";
+"Max" = "Max";
+"Exact duplicates" = "Exact duplicates";
+"Similar media" = "Similar media";
+
+/* Permission screen */
+"Photo access is off" = "Photo access is off";
+"Your library, lighter." = "Your library, lighter.";
+"Open Settings and allow HEVCut Open to read your photo library." = "Open Settings and allow HEVCut Open to read your photo library.";
+"HEVCut Open reads your library on this iPhone, estimates what can be saved, then compresses HEVC videos and HEIC photos." = "HEVCut Open reads your library on this iPhone, estimates what can be saved, then compresses HEVC videos and HEIC photos.";
+"Nothing leaves this iPhone" = "Nothing leaves this iPhone";
+"HDR, metadata and audio preserved" = "HDR, metadata and audio preserved";
+"Originals only removed after confirmation" = "Originals only removed after confirmation";
+"Open Settings" = "Open Settings";
+"Allow photo access" = "Allow photo access";
+"No account · No analytics · No server" = "No account · No analytics · No server";
+
+/* Library screen */
+"Sort by" = "Sort by";
+"Filter" = "Filter";
+"Your library can shrink by" = "Your library can shrink by";
+"Duplicate cleaner" = "Duplicate cleaner";
+"Exact and similar media, on-device" = "Exact and similar media, on-device";
+"No videos found" = "No videos found";
+"No photos found" = "No photos found";
+"Your library is empty, or this filter matches nothing." = "Your library is empty, or this filter matches nothing.";
+"Reload library" = "Reload library";
+"Limited library access" = "Limited library access";
+"Only selected photos and videos are visible." = "Only selected photos and videos are visible.";
+"Delete originals after compression?" = "Delete originals after compression?";
+"Compress and delete originals" = "Compress and delete originals";
+"Each compressed copy is verified and saved first. Originals then go to Recently Deleted." = "Each compressed copy is verified and saved first. Originals then go to Recently Deleted.";
+"Compressing" = "Compressing";
+"Paused · cooling down" = "Paused · cooling down";
+"Compressing %lld%%" = "Compressing %lld%%";
+"Save %lld%%" = "Save %lld%%";
+"%lld items · %@" = "%lld items · %@";
+"Reading your library…" = "Reading your library…";
+"Reading your library… %lld/%lld" = "Reading your library… %lld/%lld";
+"%lld percent" = "%lld percent";
+"Compression quality" = "Compression quality";
+
+/* Settings */
+"Compression, output and privacy." = "Compression, output and privacy.";
+"Largest video in your library · the estimate follows the quality slider." = "Largest video in your library · the estimate follows the quality slider.";
+"No video in your library yet." = "No video in your library yet.";
+"The live size estimate appears here as soon as a video is available." = "The live size estimate appears here as soon as a video is available.";
+"Smaller" = "Smaller";
+"Sharper" = "Sharper";
+"10-bit HDR" = "10-bit HDR";
+"Audio passthrough" = "Audio passthrough";
+"Delete originals after compression" = "Delete originals after compression";
+"You always confirm first. Originals go to Recently Deleted." = "You always confirm first. Originals go to Recently Deleted.";
+"Image quality" = "Image quality";
+"Find duplicates" = "Find duplicates";
+"SHA-256 exact matches and Vision similarity." = "SHA-256 exact matches and Vision similarity.";
+"100% on-device" = "100% on-device";
+"No account, no analytics, no upload." = "No account, no analytics, no upload.";
+"Photo library" = "Photo library";
+"Read-write access saves verified copies only." = "Read-write access saves verified copies only.";
+"Source code" = "Source code";
+"HEVCut Open is an independent open-source project, not affiliated with HEVCut." = "HEVCut Open is an independent open-source project, not affiliated with HEVCut.";
+"libavif integration pending" = "libavif integration pending";
+
+/* Item details */
+"Delete original" = "Delete original";
+
+/* Compression summary */
+"Compression complete" = "Compression complete";
+"Nothing was compressed" = "Nothing was compressed";
+"%@ saved" = "%@ saved";
+"Files compressed" = "Files compressed";
+"Failed" = "Failed";
+"Cancelled" = "Cancelled";
+"Delete original video" = "Delete original video";
+"Delete %lld original videos" = "Delete %lld original videos";
+"Keep original" = "Keep original";
+"Keep originals" = "Keep originals";
+
+/* Duplicates */
+"Duplicates" = "Duplicates";
+"Duplicate finder" = "Duplicate finder";
+"%lld duplicate group" = "%lld duplicate group";
+"%lld duplicate groups" = "%lld duplicate groups";
+"Save up to %@" = "Save up to %@";
+"Exact copies are matched with SHA-256; similar shots with on-device Vision feature prints." = "Exact copies are matched with SHA-256; similar shots with on-device Vision feature prints.";
+"Scanning your library" = "Scanning your library";
+"Hashing exact copies, then comparing feature prints locally." = "Hashing exact copies, then comparing feature prints locally.";
+"No duplicates found" = "No duplicates found";
+"Rescan after adding media, or lower the similarity threshold in a future update." = "Rescan after adding media, or lower the similarity threshold in a future update.";
+"Scan again" = "Scan again";
+"%lld selected" = "%lld selected";
+"Delete selected items?" = "Delete selected items?";
+"Delete %lld items" = "Delete %lld items";
+"They move to Recently Deleted for 30 days." = "They move to Recently Deleted for 30 days.";
+"No date" = "No date";
+"%@ each" = "%@ each";
+
+/* Comparison deck */
+"Mark every item for deletion?" = "Mark every item for deletion?";
+"Mark all %lld items" = "Mark all %lld items";
+"Swipe left to delete · right to keep" = "Swipe left to delete · right to keep";
+"DELETE" = "DELETE";
+"KEEP" = "KEEP";
+"Review complete" = "Review complete";
+"Your choices are reflected in the selection. Nothing is deleted until you confirm in Duplicates." = "Your choices are reflected in the selection. Nothing is deleted until you confirm in Duplicates.";
+
+/* Errors */
+"There is nothing left to compress with these settings." = "There is nothing left to compress with these settings.";
+"There is nothing to compress here." = "There is nothing to compress here.";
+"A compression is already running." = "A compression is already running.";
+"This item is no longer in your photo library." = "This item is no longer in your photo library.";
+"The original file could not be read." = "The original file could not be read.";
+"This media type is not supported." = "This media type is not supported.";
+"The compressed file was not created." = "The compressed file was not created.";
+"The compressed file could not be opened." = "The compressed file could not be opened.";
+"The compressed file is not smaller than the original." = "The compressed file is not smaller than the original.";
+"Dolby Vision videos are preserved to avoid tone-mapping." = "Dolby Vision videos are preserved to avoid tone-mapping.";
+"Compression was cancelled." = "Compression was cancelled.";
+"Encoding failed: %@" = "Encoding failed: %@";
+
+/* Media details */
+"Delete original?" = "Delete original?";
+"The original moves to Recently Deleted for 30 days. Compressed copies are kept." = "The original moves to Recently Deleted for 30 days. Compressed copies are kept.";
+"Video details" = "Video details";
+"Photo details" = "Photo details";
+"Keep" = "Keep";
+"ISO %lld" = "ISO %lld";
+"%@ fps" = "%@ fps";

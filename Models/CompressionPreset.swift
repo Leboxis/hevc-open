@@ -12,8 +12,8 @@ struct CompressionPreset: Identifiable, Hashable, Sendable, Codable {
 
     static let highQuality = CompressionPreset(
         id: "high-quality",
-        name: "High quality",
-        summary: "Keeps fine detail and HDR",
+        name: L10n.text("High quality"),
+        summary: L10n.text("Keeps fine detail and HDR"),
         defaultQuality: 0.85,
         videoBitsPerPixelPerFrame: 0.085,
         imageBitsPerPixel: 1.15,
@@ -23,8 +23,8 @@ struct CompressionPreset: Identifiable, Hashable, Sendable, Codable {
 
     static let balanced = CompressionPreset(
         id: "balanced",
-        name: "Balanced",
-        summary: "Best size-to-quality ratio",
+        name: L10n.text("Balanced"),
+        summary: L10n.text("Best size-to-quality ratio"),
         defaultQuality: 0.60,
         videoBitsPerPixelPerFrame: 0.06,
         imageBitsPerPixel: 0.8,
@@ -34,8 +34,8 @@ struct CompressionPreset: Identifiable, Hashable, Sendable, Codable {
 
     static let maximumSavings = CompressionPreset(
         id: "maximum-savings",
-        name: "Maximum savings",
-        summary: "Smallest files, softer detail",
+        name: L10n.text("Maximum savings"),
+        summary: L10n.text("Smallest files, softer detail"),
         defaultQuality: 0.40,
         videoBitsPerPixelPerFrame: 0.035,
         imageBitsPerPixel: 0.5,
@@ -48,8 +48,8 @@ struct CompressionPreset: Identifiable, Hashable, Sendable, Codable {
 
     var shortName: String {
         switch id {
-        case "high-quality": "High"
-        case "maximum-savings": "Max"
+        case "high-quality": L10n.text("High")
+        case "maximum-savings": L10n.text("Max")
         default: name
         }
     }
@@ -94,7 +94,7 @@ struct CompressionEstimate: Hashable, Sendable {
         Int((savingsFraction * 100).rounded(.down))
     }
 
-    var savingsLabel: String { "Save \(savingsPercent)%" }
+    var savingsLabel: String { L10n.format("Save %lld%%", savingsPercent) }
 
     var estimatedSizeLabel: String {
         estimatedBytes.formatted(.byteCount(style: .file))

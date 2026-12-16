@@ -255,9 +255,9 @@ struct CompressView: View {
 
     private var loadingLabel: String {
         if store.scanTotal > 0 {
-            return "Reading your library… \(store.loadedCount)/\(store.scanTotal)"
+            return L10n.format("Reading your library… %lld/%lld", store.loadedCount, store.scanTotal)
         }
-        return "Reading your library…"
+        return L10n.text("Reading your library…")
     }
 
     private func handlePrimary() {

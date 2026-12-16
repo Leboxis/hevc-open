@@ -60,3 +60,19 @@ final class ImageBox: @unchecked Sendable {
         self.image = image
     }
 }
+
+enum L10n {
+    static func text(_ key: String) -> String {
+        NSLocalizedString(key, comment: "")
+    }
+
+    static func format(_ key: String, _ arguments: CVarArg...) -> String {
+        String(format: NSLocalizedString(key, comment: ""), arguments: arguments)
+    }
+}
+
+enum AppVersion {
+    static let short: String = {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
+    }()
+}

@@ -1,0 +1,171 @@
+/* App and shared */
+"Something went wrong" = "Un problème est survenu";
+"OK" = "OK";
+"Cancel" = "Annuler";
+"Done" = "Terminé";
+"Delete" = "Supprimer";
+"Clear" = "Effacer";
+"Compare" = "Comparer";
+"Manage" = "Gérer";
+"Stop" = "Arrêter";
+"Paused" = "En pause";
+"Compress" = "Compresser";
+"Custom" = "Personnalisé";
+"Settings" = "Réglages";
+"Version" = "Version";
+"Engine" = "Moteur";
+"Output" = "Sortie";
+"Tools" = "Outils";
+"Privacy" = "Confidentialité";
+"About" = "À propos";
+"Compression" = "Compression";
+"Video" = "Vidéo";
+"Photo" = "Photo";
+"Unknown" = "Inconnu";
+"HEVC" = "HEVC";
+"HDR" = "HDR";
+
+/* Library tabs, filters and presets */
+"Videos" = "Vidéos";
+"Photos" = "Photos";
+"All" = "Tous";
+"Favorites" = "Favoris";
+"Newest first" = "Plus récents d'abord";
+"Oldest first" = "Plus anciens d'abord";
+"Largest first" = "Plus volumineux d'abord";
+"Biggest savings" = "Économies les plus fortes";
+"High quality" = "Haute qualité";
+"Keeps fine detail and HDR" = "Préserve les détails fins et le HDR";
+"Balanced" = "Équilibré";
+"Best size-to-quality ratio" = "Meilleur rapport taille/qualité";
+"Maximum savings" = "Économies maximales";
+"Smallest files, softer detail" = "Fichiers les plus petits, détails adoucis";
+"High" = "Élevé";
+"Max" = "Max";
+"Exact duplicates" = "Doublons exacts";
+"Similar media" = "Médias similaires";
+
+/* Permission screen */
+"Photo access is off" = "L'accès aux photos est désactivé";
+"Your library, lighter." = "Votre photothèque, en plus léger.";
+"Open Settings and allow HEVCut Open to read your photo library." = "Ouvrez Réglages et autorisez HEVCut Open à lire votre photothèque.";
+"HEVCut Open reads your library on this iPhone, estimates what can be saved, then compresses HEVC videos and HEIC photos." = "HEVCut Open lit votre photothèque sur cet iPhone, estime les gains possibles, puis compresse les vidéos HEVC et les photos HEIC.";
+"Nothing leaves this iPhone" = "Rien ne quitte cet iPhone";
+"HDR, metadata and audio preserved" = "HDR, métadonnées et audio préservés";
+"Originals only removed after confirmation" = "Originaux supprimés après confirmation seulement";
+"Open Settings" = "Ouvrir Réglages";
+"Allow photo access" = "Autoriser l'accès aux photos";
+"No account · No analytics · No server" = "Sans compte · Sans analytics · Sans serveur";
+
+/* Library screen */
+"Sort by" = "Trier par";
+"Filter" = "Filtrer";
+"Your library can shrink by" = "Votre photothèque peut diminuer de";
+"Duplicate cleaner" = "Nettoyeur de doublons";
+"Exact and similar media, on-device" = "Médias identiques et similaires, sur l'appareil";
+"No videos found" = "Aucune vidéo trouvée";
+"No photos found" = "Aucune photo trouvée";
+"Your library is empty, or this filter matches nothing." = "Votre photothèque est vide, ou ce filtre ne correspond à rien.";
+"Reload library" = "Recharger la photothèque";
+"Limited library access" = "Accès limité à la photothèque";
+"Only selected photos and videos are visible." = "Seules les photos et vidéos sélectionnées sont visibles.";
+"Delete originals after compression?" = "Supprimer les originaux après compression ?";
+"Compress and delete originals" = "Compresser et supprimer les originaux";
+"Each compressed copy is verified and saved first. Originals then go to Recently Deleted." = "Chaque copie compressée est vérifiée puis enregistrée. Les originaux partent ensuite dans « Supprimés récemment ».";
+"Compressing" = "Compression en cours";
+"Paused · cooling down" = "En pause · refroidissement";
+"Compressing %lld%%" = "Compression %lld %%";
+"Save %lld%%" = "Économiser %lld %%";
+"%lld items · %@" = "%lld éléments · %@";
+"Reading your library…" = "Lecture de votre photothèque…";
+"Reading your library… %lld/%lld" = "Lecture de votre photothèque… %lld/%lld";
+"%lld percent" = "%lld pour cent";
+"Compression quality" = "Qualité de compression";
+
+/* Settings */
+"Compression, output and privacy." = "Compression, sortie et confidentialité.";
+"Largest video in your library · the estimate follows the quality slider." = "Plus grosse vidéo de votre photothèque · l'estimation suit le curseur de qualité.";
+"No video in your library yet." = "Aucune vidéo dans votre photothèque pour l'instant.";
+"The live size estimate appears here as soon as a video is available." = "L'estimation de taille apparaît ici dès qu'une vidéo est disponible.";
+"Smaller" = "Plus petit";
+"Sharper" = "Plus net";
+"10-bit HDR" = "HDR 10 bits";
+"Audio passthrough" = "Audio conservé";
+"Delete originals after compression" = "Supprimer les originaux après compression";
+"You always confirm first. Originals go to Recently Deleted." = "Vous confirmez toujours avant. Les originaux partent dans « Supprimés récemment ».";
+"Image quality" = "Qualité d'image";
+"Find duplicates" = "Rechercher les doublons";
+"SHA-256 exact matches and Vision similarity." = "Correspondances exactes SHA-256 et similarité Vision.";
+"100% on-device" = "100 % sur l'appareil";
+"No account, no analytics, no upload." = "Sans compte, sans analytics, sans envoi.";
+"Photo library" = "Photothèque";
+"Read-write access saves verified copies only." = "L'accès en lecture-écriture n'enregistre que des copies vérifiées.";
+"Source code" = "Code source";
+"HEVCut Open is an independent open-source project, not affiliated with HEVCut." = "HEVCut Open est un projet open source indépendant, sans lien avec HEVCut.";
+"libavif integration pending" = "Intégration libavif à venir";
+
+/* Item details */
+"Delete original" = "Supprimer l'original";
+
+/* Compression summary */
+"Compression complete" = "Compression terminée";
+"Nothing was compressed" = "Rien n'a été compressé";
+"%@ saved" = "%@ économisés";
+"Files compressed" = "Fichiers compressés";
+"Failed" = "Échecs";
+"Cancelled" = "Annulé";
+"Delete original video" = "Supprimer la vidéo d'origine";
+"Delete %lld original videos" = "Supprimer %lld vidéos d'origine";
+"Keep original" = "Garder l'original";
+"Keep originals" = "Garder les originaux";
+
+/* Duplicates */
+"Duplicates" = "Doublons";
+"Duplicate finder" = "Détecteur de doublons";
+"%lld duplicate group" = "%lld groupe de doublons";
+"%lld duplicate groups" = "%lld groupes de doublons";
+"Save up to %@" = "Jusqu'à %@ d'économies";
+"Exact copies are matched with SHA-256; similar shots with on-device Vision feature prints." = "Les copies exactes sont comparées par SHA-256 ; les clichés proches par empreintes Vision, sur l'appareil.";
+"Scanning your library" = "Analyse de votre photothèque";
+"Hashing exact copies, then comparing feature prints locally." = "Empreintes des copies exactes, puis comparaison locale des descripteurs.";
+"No duplicates found" = "Aucun doublon trouvé";
+"Rescan after adding media, or lower the similarity threshold in a future update." = "Relancez après avoir ajouté des médias, ou baissez le seuil de similarité dans une prochaine version.";
+"Scan again" = "Relancer l'analyse";
+"%lld selected" = "%lld sélectionnés";
+"Delete selected items?" = "Supprimer les éléments sélectionnés ?";
+"Delete %lld items" = "Supprimer %lld éléments";
+"They move to Recently Deleted for 30 days." = "Ils partent dans « Supprimés récemment » pour 30 jours.";
+"No date" = "Sans date";
+"%@ each" = "%@ chacun";
+
+/* Comparison deck */
+"Mark every item for deletion?" = "Marquer tous les éléments à supprimer ?";
+"Mark all %lld items" = "Marquer les %lld éléments";
+"Swipe left to delete · right to keep" = "Balayez à gauche pour supprimer · à droite pour garder";
+"DELETE" = "SUPPRIMER";
+"KEEP" = "GARDER";
+"Review complete" = "Révision terminée";
+"Your choices are reflected in the selection. Nothing is deleted until you confirm in Duplicates." = "Vos choix sont reportés dans la sélection. Rien n'est supprimé avant votre confirmation dans Doublons.";
+
+/* Errors */
+"There is nothing left to compress with these settings." = "Il ne reste rien à compresser avec ces réglages.";
+"There is nothing to compress here." = "Il n'y a rien à compresser ici.";
+"A compression is already running." = "Une compression est déjà en cours.";
+"This item is no longer in your photo library." = "Cet élément n'est plus dans votre photothèque.";
+"The original file could not be read." = "Le fichier d'origine n'a pas pu être lu.";
+"This media type is not supported." = "Ce type de média n'est pas pris en charge.";
+"The compressed file was not created." = "Le fichier compressé n'a pas été créé.";
+"The compressed file could not be opened." = "Le fichier compressé n'a pas pu être ouvert.";
+"The compressed file is not smaller than the original." = "Le fichier compressé n'est pas plus petit que l'original.";
+"Dolby Vision videos are preserved to avoid tone-mapping." = "Les vidéos Dolby Vision sont conservées pour éviter tout tone-mapping.";
+"Compression was cancelled." = "La compression a été annulée.";
+"Encoding failed: %@" = "Échec de l'encodage : %@";
+
+/* Media details */
+"Delete original?" = "Supprimer l'original ?";
+"The original moves to Recently Deleted for 30 days. Compressed copies are kept." = "L'original part dans « Supprimés récemment » pour 30 jours. Les copies compressées sont conservées.";
+"Video details" = "Détails vidéo";
+"Photo details" = "Détails photo";
+"Keep" = "Garder";
+"ISO %lld" = "ISO %lld";
+"%@ fps" = "%@ i/s";

@@ -6,8 +6,8 @@ enum DuplicateKind: String, Sendable, Codable {
 
     var displayName: String {
         switch self {
-        case .exact: "Exact duplicates"
-        case .similar: "Similar media"
+        case .exact: L10n.text("Exact duplicates")
+        case .similar: L10n.text("Similar media")
         }
     }
 }

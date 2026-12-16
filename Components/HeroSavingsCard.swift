@@ -16,9 +16,7 @@ struct HeroSavingsCard: View {
                 .foregroundStyle(.white)
                 .contentTransition(.numericText())
 
-            Text(
-                "\(summary.itemCount) items · \(summary.totalBytes.formatted(.byteCount(style: .file)))"
-            )
+            Text(L10n.format("%lld items · %@", summary.itemCount, summary.totalBytes.formatted(.byteCount(style: .file))))
             .font(.subheadline)
             .foregroundStyle(Theme.secondaryText)
 

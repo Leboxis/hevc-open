@@ -38,7 +38,7 @@ enum VideoCodec: Hashable, Codable, Sendable {
         case .av1: "AV1"
         case .vp9: "VP9"
         case .proRes: "ProRes"
-        case .other(let code): code.isEmpty ? "Unknown" : code
+        case .other(let code): code.isEmpty ? L10n.text("Unknown") : code
         }
     }
 
@@ -81,6 +81,7 @@ struct MediaItem: Identifiable, Hashable, Codable, Sendable {
     let hasAudio: Bool
     let coordinate: GeoCoordinate?
     let originalFilename: String?
+    let isLivePhoto: Bool
 
     init(
         id: String,
@@ -98,7 +99,8 @@ struct MediaItem: Identifiable, Hashable, Codable, Sendable {
         hdrFormat: HDRFormat? = nil,
         hasAudio: Bool = false,
         coordinate: GeoCoordinate? = nil,
-        originalFilename: String? = nil
+        originalFilename: String? = nil,
+        isLivePhoto: Bool = false
     ) {
         self.id = id
         self.kind = kind
@@ -116,6 +118,7 @@ struct MediaItem: Identifiable, Hashable, Codable, Sendable {
         self.hasAudio = hasAudio
         self.coordinate = coordinate
         self.originalFilename = originalFilename
+        self.isLivePhoto = isLivePhoto
     }
 
     var isVideo: Bool { kind == .video }
@@ -128,12 +131,12 @@ struct MediaItem: Identifiable, Hashable, Codable, Sendable {
         case 3840...: "4K"
         case 1920...: "Full HD"
         case 1280...: "HD"
-        default: pixelWidth > 0 ? "\(pixelWidth)×\(pixelHeight)" : "Unknown"
+        default: pixelWidth > 0 ? "\(pixelWidth)×\(pixelHeight)" : L10n.text("Unknown")
         }
     }
 
     var megapixelLabel: String {
-        guard pixelWidth > 0, pixelHeight > 0 else { return "Photo" }
+        guard pixelWidth > 0, pixelHeight > 0 else { return L10n.text("Photo") }
         let megapixels = Double(pixelWidth * pixelHeight) / 1_000_000
         let value = megapixels.formatted(.number.precision(.fractionLength(0)))
         return "\(value) MP"
@@ -155,7 +158,7 @@ struct MediaItem: Identifiable, Hashable, Codable, Sendable {
 
     var formatLabel: String {
         guard let type = UTType(uniformTypeIdentifier) else {
-            return isVideo ? "Video" : "Photo"
+            return isVideo ? L10n.text("Video") : L10n.text("Photo")
         }
         if type.conforms(to: .heic) { return "HEIC" }
         if type.conforms(to: .heif) { return "HEIF" }
@@ -163,7 +166,7 @@ struct MediaItem: Identifiable, Hashable, Codable, Sendable {
         if type.conforms(to: .png) { return "PNG" }
         if type.conforms(to: .quickTimeMovie) { return "MOV" }
         if type.conforms(to: .mpeg4Movie) { return "MP4" }
-        return type.preferredFilenameExtension?.uppercased() ?? (isVideo ? "Video" : "Photo")
+        return type.preferredFilenameExtension?.uppercased() ?? (isVideo ? L10n.text("Video") : L10n.text("Photo"))
     }
 
     var byteCountLabel: String {
@@ -204,7 +207,8 @@ struct MediaItem: Identifiable, Hashable, Codable, Sendable {
             hdrFormat: hdrFormat,
             hasAudio: hasAudio,
             coordinate: coordinate,
-            originalFilename: originalFilename
+            originalFilename: originalFilename,
+            isLivePhoto: isLivePhoto
         )
     }
 
@@ -232,7 +236,8 @@ struct MediaItem: Identifiable, Hashable, Codable, Sendable {
             hdrFormat: hdrFormat ?? self.hdrFormat,
             hasAudio: hasAudio,
             coordinate: coordinate,
-            originalFilename: originalFilename
+            originalFilename: originalFilename,
+            isLivePhoto: isLivePhoto
         )
     }
 }

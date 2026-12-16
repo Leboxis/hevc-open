@@ -211,6 +211,13 @@ actor CompressionQueueActor {
                 throw CompressionFailure.assetUnavailable
             }
 
+            let motion = item.isLivePhoto ? await library.livePhotoMotionSource(for: item.id) : nil
+            defer {
+                if let motion, motion.isTemporary {
+                    try? FileManager.default.removeItem(at: motion.url)
+                }
+            }
+
             let data = image.data
             let format = options.imageFormat
             let quality = options.imageQuality
@@ -235,7 +242,10 @@ actor CompressionQueueActor {
                 at: outputURL,
                 creationDate: item.creationDate,
                 coordinate: item.coordinate,
-                isFavorite: item.isFavorite
+                isFavorite: item.isFavorite,
+                sourceAssetIdentifier: item.id,
+                originalFilename: item.originalFilename,
+                pairedVideoURL: motion?.url
             )
             await deleteOriginalIfRequested(item: item, options: options)
             return result.outputByteCount

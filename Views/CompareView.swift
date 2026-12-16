@@ -32,7 +32,7 @@ struct CompareView: View {
             isPresented: $showTrashConfirmation,
             titleVisibility: .visible
         ) {
-            Button("Mark all \(items.count) items", role: .destructive) {
+            Button(L10n.format("Mark all %lld items", items.count), role: .destructive) {
                 store.selectedDuplicateIDs.formUnion(items.map(\.id))
                 withAnimation(.easeInOut(duration: 0.25)) {
                     index = items.count
@@ -114,11 +114,11 @@ struct CompareView: View {
                 .gesture(dragGesture)
                 .overlay {
                     if dragOffset.width < -40 {
-                        stamp("DELETE", color: Theme.red)
+                        stamp(L10n.text("DELETE"), color: Theme.red)
                             .rotationEffect(.degrees(8))
                             .offset(x: -48, y: -60)
                     } else if dragOffset.width > 40 {
-                        stamp("KEEP", color: Theme.green)
+                        stamp(L10n.text("KEEP"), color: Theme.green)
                             .rotationEffect(.degrees(-8))
                             .offset(x: 48, y: -60)
                     }

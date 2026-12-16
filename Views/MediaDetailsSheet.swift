@@ -30,7 +30,7 @@ struct MediaDetailsSheet: View {
     }
 
     private var title: String {
-        item.isVideo ? "Video details" : "Photo details"
+        item.isVideo ? L10n.text("Video details") : L10n.text("Photo details")
     }
 
     var body: some View {
@@ -287,7 +287,7 @@ struct MediaDetailsSheet: View {
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(Theme.green)
 
-                Text("Save \(estimate.savingsPercent)%")
+                Text(L10n.format("Save %lld%%", estimate.savingsPercent))
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(Theme.green)
             }
@@ -309,7 +309,7 @@ struct MediaDetailsSheet: View {
 
             infoRow(
                 icon: "doc",
-                value: item.originalFilename ?? (item.isVideo ? "Video" : "Photo"),
+                value: item.originalFilename ?? (item.isVideo ? L10n.text("Video") : L10n.text("Photo")),
                 trailing: item.byteCountLabel
             )
             separator
@@ -348,7 +348,7 @@ struct MediaDetailsSheet: View {
                     if capture.cameraModel != nil || capture.lensModel != nil {
                         separator
                     }
-                    infoRow(icon: "sun.max", value: "ISO \(iso)")
+                    infoRow(icon: "sun.max", value: L10n.format("ISO %lld", iso))
                 }
             }
         }
@@ -451,13 +451,13 @@ struct MediaDetailsSheet: View {
     }
 
     private var dimensionsLabel: String {
-        guard item.pixelWidth > 0, item.pixelHeight > 0 else { return "Unknown" }
+        guard item.pixelWidth > 0, item.pixelHeight > 0 else { return L10n.text("Unknown") }
         return "\(item.pixelWidth) × \(item.pixelHeight)"
     }
 
     private var frameRateLabel: String? {
         guard item.isVideo, item.frameRate > 0 else { return nil }
-        return "\(item.frameRate.formatted(.number.precision(.fractionLength(0...2)))) fps"
+        return L10n.format("%@ fps", item.frameRate.formatted(.number.precision(.fractionLength(0...2))))
     }
 
     private func coordinateLabel(_ coordinate: GeoCoordinate) -> String {

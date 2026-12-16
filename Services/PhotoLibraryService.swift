@@ -23,7 +23,7 @@ struct PhotoLibraryService: Sendable {
 
     private static var cacheURL: URL? {
         FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
-            .appendingPathComponent("library-items-v1.json")
+            .appendingPathComponent("library-items-v2.json")
     }
 
     func loadCachedItems() -> [MediaItem] {
@@ -185,7 +185,8 @@ struct PhotoLibraryService: Sendable {
             hdrFormat: nil,
             hasAudio: false,
             coordinate: coordinate,
-            originalFilename: resource?.originalFilename
+            originalFilename: resource?.originalFilename,
+            isLivePhoto: asset.mediaSubtypes.contains(.photoLive)
         )
     }
 

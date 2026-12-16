@@ -10,10 +10,10 @@ enum MediaSortOrder: String, CaseIterable, Identifiable, Sendable {
 
     var label: String {
         switch self {
-        case .newest: "Newest first"
-        case .oldest: "Oldest first"
-        case .largest: "Largest first"
-        case .biggestSavings: "Biggest savings"
+        case .newest: L10n.text("Newest first")
+        case .oldest: L10n.text("Oldest first")
+        case .largest: L10n.text("Largest first")
+        case .biggestSavings: L10n.text("Biggest savings")
         }
     }
 
@@ -63,8 +63,8 @@ enum MediaTab: String, CaseIterable, Identifiable, Sendable {
 
     var title: String {
         switch self {
-        case .videos: "Videos"
-        case .photos: "Photos"
+        case .videos: L10n.text("Videos")
+        case .photos: L10n.text("Photos")
         }
     }
 
@@ -94,11 +94,11 @@ enum MediaFilter: String, CaseIterable, Identifiable, Sendable {
 
     var label: String {
         switch self {
-        case .all: "All"
-        case .videos: "Videos"
-        case .photos: "Photos"
-        case .favorites: "Favorites"
-        case .hdr: "HDR"
+        case .all: L10n.text("All")
+        case .videos: L10n.text("Videos")
+        case .photos: L10n.text("Photos")
+        case .favorites: L10n.text("Favorites")
+        case .hdr: L10n.text("HDR")
         }
     }
 

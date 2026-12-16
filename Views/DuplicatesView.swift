@@ -14,7 +14,7 @@ struct DuplicatesView: View {
             ScrollView {
                 VStack(spacing: 18) {
                     GlassNavHeader(
-                        title: "Duplicates",
+                        title: L10n.text("Duplicates"),
                         showsBack: true,
                         showsTools: false,
                         onBack: { dismiss() }
@@ -59,7 +59,7 @@ struct DuplicatesView: View {
             isPresented: $showDeleteConfirmation,
             titleVisibility: .visible
         ) {
-            Button("Delete \(store.selectedDuplicateIDs.count) items", role: .destructive) {
+            Button(L10n.format("Delete %lld items", store.selectedDuplicateIDs.count), role: .destructive) {
                 Task { await store.deleteSelectedDuplicates() }
             }
             Button("Cancel", role: .cancel) {}
@@ -76,10 +76,15 @@ struct DuplicatesView: View {
     private var headerCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             SectionLabel(title: "Duplicate finder")
-            Text("Found \(store.duplicates.count) duplicate group\(store.duplicates.count == 1 ? "" : "s")")
+            Text(
+                L10n.format(
+                    store.duplicates.count == 1 ? "%lld duplicate group" : "%lld duplicate groups",
+                    store.duplicates.count
+                )
+            )
                 .font(.title3.weight(.semibold))
                 .foregroundStyle(.white)
-            Text("Save up to \(store.duplicateSavings.formatted(.byteCount(style: .file)))")
+            Text(L10n.format("Save up to %@", store.duplicateSavings.formatted(.byteCount(style: .file))))
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Theme.green)
             Text("Exact copies are matched with SHA-256; similar shots with on-device Vision feature prints.")
@@ -137,7 +142,7 @@ struct DuplicatesView: View {
 
     private var selectionBar: some View {
         HStack(spacing: 12) {
-            Text("\(store.selectedDuplicateIDs.count) selected")
+            Text(L10n.format("%lld selected", store.selectedDuplicateIDs.count))
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.white)
 
@@ -180,7 +185,7 @@ private struct DuplicateGroupCard: View {
     let onCompare: () -> Void
 
     private var dateLabel: String {
-        guard let date = group.items.compactMap(\.creationDate).min() else { return "No date" }
+        guard let date = group.items.compactMap(\.creationDate).min() else { return L10n.text("No date") }
         return date.formatted(.dateTime.month(.abbreviated).day().year())
     }
 
@@ -191,7 +196,7 @@ private struct DuplicateGroupCard: View {
                     Text(group.kind.displayName)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.white)
-                    Text("\(group.items.count) items · \(dateLabel)")
+                    Text(L10n.format("%lld items · %@", group.items.count, dateLabel))
                         .font(.caption)
                         .foregroundStyle(Theme.secondaryText)
                 }
@@ -237,7 +242,7 @@ private struct DuplicateGroupCard: View {
 
             HStack {
                 if let first = group.items.first {
-                    Text("\(first.byteCountLabel) each")
+                    Text(L10n.format("%@ each", first.byteCountLabel))
                         .font(.caption2)
                         .foregroundStyle(Theme.tertiaryText)
                 }
