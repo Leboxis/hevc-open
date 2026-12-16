@@ -249,6 +249,7 @@ final class LibraryStore {
             let cached = library.loadCachedItems()
             if !cached.isEmpty {
                 items = cached
+                refreshDerivedStats()
             }
             await reload(showLoadingOverlay: items.isEmpty)
         } else {
@@ -284,25 +285,29 @@ final class LibraryStore {
         isLoading = false
         isReloading = false
         lastSyncDate = .now
+        refreshDerivedStats()
         library.saveCachedItems(fetched)
         startBackgroundVideoEnrichment(for: fetched)
     }
 
-    var photoCount: Int {
-        items.reduce(0) { $0 + ($1.isVideo ? 0 : 1) }
-    }
+    private(set) var photoCount: Int = 0
+    private(set) var videoCount: Int = 0
+    private(set) var availableDeviceStorageBytes: Int64 = 0
 
-    var videoCount: Int {
-        items.reduce(0) { $0 + ($1.isVideo ? 1 : 0) }
-    }
+    func refreshDerivedStats() {
+        var photos = 0
+        var videos = 0
+        for item in items {
+            if item.isVideo { videos += 1 } else { photos += 1 }
+        }
+        photoCount = photos
+        videoCount = videos
 
-    var availableDeviceStorageBytes: Int64 {
         let homeURL = URL(fileURLWithPath: NSHomeDirectory())
         if let values = try? homeURL.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]),
            let capacity = values.volumeAvailableCapacityForImportantUsage {
-            return capacity
+            availableDeviceStorageBytes = capacity
         }
-        return 0
     }
 
     func reshuffleRandomOrder() {

@@ -234,60 +234,19 @@ struct ClutterView: View {
 
     private func clutterTile(_ item: MediaItem) -> some View {
         let isSelected = selectedIDs.contains(item.id)
-
-        return ZStack {
-            MediaThumbnail(identifier: item.id, targetSize: CGSize(width: 260, height: 260))
-                .frame(maxWidth: .infinity)
-                .frame(height: 116)
-                .clipped()
-
-            if isSelected {
-                Color.black.opacity(0.35)
-            }
-
-            VStack {
-                HStack {
-                    Spacer()
-                    Button {
-                        inspectedItem = item
-                    } label: {
-                        Image(systemName: "info")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundStyle(.white)
-                            .frame(width: 24, height: 24)
-                            .background(.black.opacity(0.5), in: Circle())
-                            .overlay(Circle().stroke(Color.white.opacity(0.18), lineWidth: 1))
-                    }
-                    .buttonStyle(.plain)
-                }
-                Spacer()
-                HStack {
-                    if isSelected {
-                        Image(systemName: "trash.fill")
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundStyle(.white)
-                            .frame(width: 24, height: 24)
-                            .background(Theme.red, in: Circle())
-                    }
-                    Spacer()
+        return ClutterGridTile(
+            itemID: item.id,
+            isSelected: isSelected,
+            onInspect: { inspectedItem = item },
+            onToggle: {
+                if isSelected {
+                    selectedIDs.remove(item.id)
+                } else {
+                    selectedIDs.insert(item.id)
                 }
             }
-            .padding(6)
-        }
-        .frame(height: 116)
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(isSelected ? Theme.red : Theme.stroke, lineWidth: isSelected ? 2 : 1)
         )
-        .contentShape(Rectangle())
-        .onTapGesture {
-            if isSelected {
-                selectedIDs.remove(item.id)
-            } else {
-                selectedIDs.insert(item.id)
-            }
-        }
+        .equatable()
     }
 
     private var selectionBar: some View {
@@ -386,5 +345,64 @@ struct ClutterView: View {
 
     private func bytes(_ value: Int64) -> String {
         value.formatted(.byteCount(style: .file))
+    }
+}
+
+private struct ClutterGridTile: View, Equatable {
+    let itemID: String
+    let isSelected: Bool
+    let onInspect: () -> Void
+    let onToggle: () -> Void
+
+    static func == (lhs: ClutterGridTile, rhs: ClutterGridTile) -> Bool {
+        lhs.itemID == rhs.itemID && lhs.isSelected == rhs.isSelected
+    }
+
+    var body: some View {
+        ZStack {
+            MediaThumbnail(identifier: itemID, targetSize: CGSize(width: 260, height: 260))
+                .frame(maxWidth: .infinity)
+                .frame(height: 116)
+                .clipped()
+
+            if isSelected {
+                Color.black.opacity(0.35)
+            }
+
+            VStack {
+                HStack {
+                    Spacer()
+                    Button(action: onInspect) {
+                        Image(systemName: "info")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 24, height: 24)
+                            .background(.black.opacity(0.5), in: Circle())
+                            .overlay(Circle().stroke(Color.white.opacity(0.18), lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                }
+                Spacer()
+                HStack {
+                    if isSelected {
+                        Image(systemName: "trash.fill")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 24, height: 24)
+                            .background(Theme.red, in: Circle())
+                    }
+                    Spacer()
+                }
+            }
+            .padding(6)
+        }
+        .frame(height: 116)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(isSelected ? Theme.red : Theme.stroke, lineWidth: isSelected ? 2 : 1)
+        )
+        .contentShape(Rectangle())
+        .onTapGesture(perform: onToggle)
     }
 }

@@ -18,9 +18,11 @@ struct HomeView: View {
         LibrarySummary(items: store.items, options: store.compressionOptions)
     }
 
-    private var clutterItems: [MediaItem] {
-        store.items.filter { $0.isScreenshot || $0.isInCloud == false && $0.byteCount < 2_500_000 && !$0.isVideo }
-    }
+    private static let relativeFormatter: RelativeDateTimeFormatter = {
+        let formatter = RelativeDateTimeFormatter()
+        formatter.unitsStyle = .full
+        return formatter
+    }()
 
     private var screenshotItems: [MediaItem] {
         let shots = store.items.filter(\.isScreenshot)
@@ -250,9 +252,7 @@ struct HomeView: View {
 
     private var lastSyncLabel: String {
         guard let date = store.lastSyncDate else { return "À l'instant" }
-        let formatter = RelativeDateTimeFormatter()
-        formatter.unitsStyle = .full
-        return formatter.localizedString(for: date, relativeTo: .now)
+        return Self.relativeFormatter.localizedString(for: date, relativeTo: .now)
     }
 
     private var compressCard: some View {

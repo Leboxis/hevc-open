@@ -5,13 +5,13 @@ struct SwipeReviewView: View {
 
     @Environment(LibraryStore.self) private var store
 
-    @State private var dragOffset: CGSize = .zero
     @State private var reviewedCount = 0
     @State private var queuedDeleteIDs: [String] = []
     @State private var history: [(id: String, queuedForDelete: Bool)] = []
     @State private var fillCard = true
     @State private var useBlurredBackground = true
     @State private var showDeleteConfirmation = false
+    @State private var programmaticDirection: SwipeDirection?
 
     private var queue: [MediaItem] {
         let deletedSet = Set(queuedDeleteIDs)
@@ -38,10 +38,36 @@ struct SwipeReviewView: View {
                 navigationBar
 
                 if let item = currentItem {
-                    cardStack(current: item, next: nextItem)
-                        .padding(.horizontal, 16)
+                    ZStack {
+                        if let next = nextItem {
+                            SwipeCardContent(
+                                item: next,
+                                reviewedCount: reviewedCount + 1,
+                                totalCount: totalCount,
+                                fillCard: fillCard,
+                                onToggleFavorite: {}
+                            )
+                            .scaleEffect(0.95)
+                            .opacity(0.65)
+                            .allowsHitTesting(false)
+                        }
 
-                    bottomControls(for: item)
+                        DraggableSwipeCard(
+                            item: item,
+                            reviewedCount: reviewedCount,
+                            totalCount: totalCount,
+                            fillCard: fillCard,
+                            programmaticDirection: $programmaticDirection,
+                            onKeep: { commitKeep(item) },
+                            onTrash: { commitTrash(item) },
+                            onToggleFavorite: { Task { await store.toggleFavorite(item) } }
+                        )
+                        .id(item.id)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .padding(.horizontal, 16)
+
+                    bottomControls
                         .padding(.bottom, 14)
                 } else {
                     emptyState
@@ -72,7 +98,7 @@ struct SwipeReviewView: View {
             Theme.background
 
             if useBlurredBackground, let item = currentItem {
-                MediaThumbnail(identifier: item.id, targetSize: CGSize(width: 500, height: 900))
+                MediaThumbnail(identifier: item.id, targetSize: CGSize(width: 400, height: 700))
                     .scaleEffect(1.4)
                     .blur(radius: 55)
                     .opacity(0.45)
@@ -207,44 +233,234 @@ struct SwipeReviewView: View {
         .padding(.top, 8)
     }
 
-    private func cardStack(current: MediaItem, next: MediaItem?) -> some View {
-        ZStack {
-            if let next {
-                swipeCard(for: next, isInteractive: false)
-                    .scaleEffect(0.95)
-                    .opacity(0.65)
-            }
+    private var bottomControls: some View {
+        HStack(spacing: 22) {
+            Button {
+                if !queuedDeleteIDs.isEmpty {
+                    showDeleteConfirmation = true
+                }
+            } label: {
+                ZStack(alignment: .topTrailing) {
+                    Image(systemName: "trash")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(.white.opacity(queuedDeleteIDs.isEmpty ? 0.45 : 0.95))
+                        .frame(width: 48, height: 48)
+                        .background(.ultraThinMaterial, in: Circle())
+                        .overlay(Circle().stroke(Theme.stroke, lineWidth: 1))
 
-            swipeCard(for: current, isInteractive: true)
-                .offset(dragOffset)
-                .rotationEffect(.degrees(Double(dragOffset.width) / 22))
-                .gesture(
-                    DragGesture()
-                        .onChanged { value in
-                            dragOffset = value.translation
-                        }
-                        .onEnded { value in
-                            if value.translation.width > 110 {
-                                commitKeep(current)
-                            } else if value.translation.width < -110 {
-                                commitTrash(current)
-                            } else {
-                                withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) {
-                                    dragOffset = .zero
-                                }
-                            }
-                        }
-                )
+                    if !queuedDeleteIDs.isEmpty {
+                        Text("\(queuedDeleteIDs.count)")
+                            .font(.system(size: 10, weight: .bold))
+                            .monospacedDigit()
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Theme.red, in: Capsule())
+                            .offset(x: 4, y: -4)
+                    }
+                }
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                programmaticDirection = .left
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 26, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 66, height: 66)
+                    .background(Theme.coral, in: Circle())
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                programmaticDirection = .right
+            } label: {
+                Image(systemName: "checkmark")
+                    .font(.system(size: 26, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 66, height: 66)
+                    .background(Color(hex: 0x528A5B), in: Circle())
+            }
+            .buttonStyle(.plain)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private func swipeCard(for item: MediaItem, isInteractive: Bool) -> some View {
+    private var emptyState: some View {
+        VStack(spacing: 14) {
+            Image(systemName: "checkmark.circle")
+                .font(.system(size: 38, weight: .light))
+                .foregroundStyle(Theme.green)
+            Text("Tout a été vérifié")
+                .font(.title3.weight(.bold))
+                .foregroundStyle(.white)
+            if !queuedDeleteIDs.isEmpty {
+                Button("Supprimer \(queuedDeleteIDs.count) éléments") {
+                    showDeleteConfirmation = true
+                }
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 18)
+                .padding(.vertical, 10)
+                .background(Theme.coral, in: Capsule())
+            }
+            Button("Rembobiner tout") {
+                rewindAll()
+            }
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(Theme.blue)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(28)
+        .surfaceCard()
+    }
+
+    private func commitKeep(_ item: MediaItem) {
+        store.markHandled(item)
+        history.append((id: item.id, queuedForDelete: false))
+        reviewedCount += 1
+    }
+
+    private func commitTrash(_ item: MediaItem) {
+        queuedDeleteIDs.append(item.id)
+        history.append((id: item.id, queuedForDelete: true))
+        reviewedCount += 1
+    }
+
+    private func undoLast() {
+        guard let last = history.popLast() else { return }
+        if last.queuedForDelete {
+            queuedDeleteIDs.removeAll { $0 == last.id }
+        } else {
+            store.handledIdentifiers.remove(last.id)
+        }
+        reviewedCount = max(0, reviewedCount - 1)
+    }
+
+    private func rewindAll() {
+        store.restoreHandledItems()
+        queuedDeleteIDs.removeAll()
+        history.removeAll()
+        reviewedCount = 0
+    }
+
+    private var sortBinding: Binding<MediaSortOrder> {
+        Binding(get: { store.sortOrder }, set: { store.sortOrder = $0 })
+    }
+
+    private var typeBinding: Binding<MediaTypeFilter> {
+        Binding(get: { store.filter.type }, set: { store.filter.type = $0 })
+    }
+
+    private var categoryBinding: Binding<MediaCategory> {
+        Binding(get: { store.filter.category }, set: { store.filter.category = $0 })
+    }
+}
+
+private enum SwipeDirection: Equatable {
+    case left
+    case right
+}
+
+private struct DraggableSwipeCard: View {
+    let item: MediaItem
+    let reviewedCount: Int
+    let totalCount: Int
+    let fillCard: Bool
+    @Binding var programmaticDirection: SwipeDirection?
+    let onKeep: () -> Void
+    let onTrash: () -> Void
+    let onToggleFavorite: () -> Void
+
+    @State private var dragOffset: CGSize = .zero
+    @State private var isCommitting = false
+
+    var body: some View {
+        SwipeCardContent(
+            item: item,
+            reviewedCount: reviewedCount,
+            totalCount: totalCount,
+            fillCard: fillCard,
+            onToggleFavorite: onToggleFavorite
+        )
+        .overlay {
+            if dragOffset.width > 30 {
+                Image(systemName: "checkmark")
+                    .font(.system(size: 32, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 72, height: 72)
+                    .background(Theme.green.opacity(0.9), in: Circle())
+                    .opacity(min(Double(dragOffset.width - 30) / 80, 1))
+            } else if dragOffset.width < -30 {
+                Image(systemName: "xmark")
+                    .font(.system(size: 32, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 72, height: 72)
+                    .background(Theme.red.opacity(0.9), in: Circle())
+                    .opacity(min(Double(-dragOffset.width - 30) / 80, 1))
+            }
+        }
+        .offset(dragOffset)
+        .rotationEffect(.degrees(Double(dragOffset.width) / 22))
+        .gesture(
+            DragGesture()
+                .onChanged { value in
+                    guard !isCommitting else { return }
+                    dragOffset = value.translation
+                }
+                .onEnded { value in
+                    guard !isCommitting else { return }
+                    if value.translation.width > 110 {
+                        trigger(.right)
+                    } else if value.translation.width < -110 {
+                        trigger(.left)
+                    } else {
+                        withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) {
+                            dragOffset = .zero
+                        }
+                    }
+                }
+        )
+        .onChange(of: programmaticDirection) { _, direction in
+            guard let direction, !isCommitting else { return }
+            programmaticDirection = nil
+            trigger(direction)
+        }
+    }
+
+    private func trigger(_ direction: SwipeDirection) {
+        isCommitting = true
+        withAnimation(.easeOut(duration: 0.18)) {
+            dragOffset = CGSize(width: direction == .right ? 420 : -420, height: 0)
+        }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(160))
+            if direction == .right {
+                onKeep()
+            } else {
+                onTrash()
+            }
+        }
+    }
+}
+
+private struct SwipeCardContent: View {
+    let item: MediaItem
+    let reviewedCount: Int
+    let totalCount: Int
+    let fillCard: Bool
+    let onToggleFavorite: () -> Void
+
+    var body: some View {
         ZStack {
             GeometryReader { proxy in
-                MediaThumbnail(identifier: item.id, targetSize: CGSize(width: 900, height: 1200))
-                    .frame(width: proxy.size.width, height: proxy.size.height)
-                    .clipped()
+                MediaThumbnail(
+                    identifier: item.id,
+                    targetSize: CGSize(width: 900, height: 1200),
+                    contentMode: fillCard ? .fill : .fit
+                )
+                .frame(width: proxy.size.width, height: proxy.size.height)
+                .clipped()
             }
             .background(Color.black.opacity(0.4))
 
@@ -300,9 +516,7 @@ struct SwipeReviewView: View {
 
                     Spacer()
 
-                    Button {
-                        Task { await store.toggleFavorite(item) }
-                    } label: {
+                    Button(action: onToggleFavorite) {
                         Image(systemName: item.isFavorite ? "heart.fill" : "heart")
                             .font(.system(size: 17, weight: .semibold))
                             .foregroundStyle(item.isFavorite ? Theme.red : .white)
@@ -313,164 +527,11 @@ struct SwipeReviewView: View {
                 }
                 .padding(16)
             }
-
-            if isInteractive {
-                if dragOffset.width > 30 {
-                    Image(systemName: "checkmark")
-                        .font(.system(size: 32, weight: .bold))
-                        .foregroundStyle(.white)
-                        .frame(width: 72, height: 72)
-                        .background(Theme.green.opacity(0.9), in: Circle())
-                        .opacity(min(Double(dragOffset.width - 30) / 80, 1))
-                } else if dragOffset.width < -30 {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 32, weight: .bold))
-                        .foregroundStyle(.white)
-                        .frame(width: 72, height: 72)
-                        .background(Theme.red.opacity(0.9), in: Circle())
-                        .opacity(min(Double(-dragOffset.width - 30) / 80, 1))
-                }
-            }
         }
         .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 28, style: .continuous)
                 .stroke(Color.white.opacity(0.12), lineWidth: 1)
         )
-    }
-
-    private func bottomControls(for item: MediaItem) -> some View {
-        HStack(spacing: 22) {
-            Button {
-                if !queuedDeleteIDs.isEmpty {
-                    showDeleteConfirmation = true
-                }
-            } label: {
-                ZStack(alignment: .topTrailing) {
-                    Image(systemName: "trash")
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(.white.opacity(queuedDeleteIDs.isEmpty ? 0.45 : 0.95))
-                        .frame(width: 48, height: 48)
-                        .background(.ultraThinMaterial, in: Circle())
-                        .overlay(Circle().stroke(Theme.stroke, lineWidth: 1))
-
-                    if !queuedDeleteIDs.isEmpty {
-                        Text("\(queuedDeleteIDs.count)")
-                            .font(.system(size: 10, weight: .bold))
-                            .monospacedDigit()
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(Theme.red, in: Capsule())
-                            .offset(x: 4, y: -4)
-                    }
-                }
-            }
-            .buttonStyle(.plain)
-
-            Button {
-                commitTrash(item)
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 26, weight: .bold))
-                    .foregroundStyle(.white)
-                    .frame(width: 66, height: 66)
-                    .background(Theme.coral, in: Circle())
-            }
-            .buttonStyle(.plain)
-
-            Button {
-                commitKeep(item)
-            } label: {
-                Image(systemName: "checkmark")
-                    .font(.system(size: 26, weight: .bold))
-                    .foregroundStyle(.white)
-                    .frame(width: 66, height: 66)
-                    .background(Color(hex: 0x528A5B), in: Circle())
-            }
-            .buttonStyle(.plain)
-        }
-    }
-
-    private var emptyState: some View {
-        VStack(spacing: 14) {
-            Image(systemName: "checkmark.circle")
-                .font(.system(size: 38, weight: .light))
-                .foregroundStyle(Theme.green)
-            Text("Tout a été vérifié")
-                .font(.title3.weight(.bold))
-                .foregroundStyle(.white)
-            if !queuedDeleteIDs.isEmpty {
-                Button("Supprimer \(queuedDeleteIDs.count) éléments") {
-                    showDeleteConfirmation = true
-                }
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.white)
-                .padding(.horizontal, 18)
-                .padding(.vertical, 10)
-                .background(Theme.coral, in: Capsule())
-            }
-            Button("Rembobiner tout") {
-                rewindAll()
-            }
-            .font(.subheadline.weight(.semibold))
-            .foregroundStyle(Theme.blue)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(28)
-        .surfaceCard()
-    }
-
-    private func commitKeep(_ item: MediaItem) {
-        withAnimation(.easeOut(duration: 0.18)) {
-            dragOffset = CGSize(width: 420, height: 0)
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
-            dragOffset = .zero
-            store.markHandled(item)
-            history.append((id: item.id, queuedForDelete: false))
-            reviewedCount += 1
-        }
-    }
-
-    private func commitTrash(_ item: MediaItem) {
-        withAnimation(.easeOut(duration: 0.18)) {
-            dragOffset = CGSize(width: -420, height: 0)
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
-            dragOffset = .zero
-            queuedDeleteIDs.append(item.id)
-            history.append((id: item.id, queuedForDelete: true))
-            reviewedCount += 1
-        }
-    }
-
-    private func undoLast() {
-        guard let last = history.popLast() else { return }
-        if last.queuedForDelete {
-            queuedDeleteIDs.removeAll { $0 == last.id }
-        } else {
-            store.handledIdentifiers.remove(last.id)
-        }
-        reviewedCount = max(0, reviewedCount - 1)
-    }
-
-    private func rewindAll() {
-        store.restoreHandledItems()
-        queuedDeleteIDs.removeAll()
-        history.removeAll()
-        reviewedCount = 0
-    }
-
-    private var sortBinding: Binding<MediaSortOrder> {
-        Binding(get: { store.sortOrder }, set: { store.sortOrder = $0 })
-    }
-
-    private var typeBinding: Binding<MediaTypeFilter> {
-        Binding(get: { store.filter.type }, set: { store.filter.type = $0 })
-    }
-
-    private var categoryBinding: Binding<MediaCategory> {
-        Binding(get: { store.filter.category }, set: { store.filter.category = $0 })
     }
 }
