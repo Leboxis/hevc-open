@@ -5,7 +5,9 @@ struct CompressionPreviewSlider: View {
     let compressed: UIImage
     @Binding var fraction: Double
 
-    private let handleSize: CGFloat = 40
+    private let handleSize: CGFloat = 44
+    private let grabWidth: CGFloat = 64
+    private let space = "compression-preview"
 
     var body: some View {
         GeometryReader { proxy in
@@ -13,7 +15,7 @@ struct CompressionPreviewSlider: View {
             let width = max(size.width, 1)
             let x = min(max(fraction, 0), 1) * width
 
-            ZStack {
+            ZStack(alignment: .topLeading) {
                 layer(compressed, size: size)
 
                 layer(original, size: size)
@@ -23,24 +25,33 @@ struct CompressionPreviewSlider: View {
                     }
 
                 Rectangle()
-                    .fill(Color.white.opacity(0.92))
+                    .fill(Color.white)
                     .frame(width: 2, height: size.height)
                     .offset(x: x - 1)
-                    .shadow(color: .black.opacity(0.4), radius: 4)
+                    .shadow(color: .black.opacity(0.45), radius: 5)
 
                 handle
-                    .offset(x: x - handleSize / 2)
+                    .offset(x: x - handleSize / 2, y: (size.height - handleSize) / 2)
+
+                Color.clear
+                    .frame(width: grabWidth, height: size.height)
+                    .offset(x: x - grabWidth / 2)
+                    .contentShape(Rectangle())
+                    .gesture(
+                        DragGesture(minimumDistance: 0, coordinateSpace: .named(space))
+                            .onChanged { value in
+                                fraction = min(max(value.location.x / width, 0), 1)
+                            }
+                    )
 
                 labels
             }
             .frame(width: size.width, height: size.height)
             .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { value in
-                        fraction = min(max(value.location.x / width, 0), 1)
-                    }
-            )
+            .coordinateSpace(.named(space))
+            .onTapGesture(coordinateSpace: .named(space)) { point in
+                fraction = min(max(point.x / width, 0), 1)
+            }
             .accessibilityElement()
             .accessibilityLabel("Comparaison avant et après compression")
             .accessibilityValue("\(Int(min(max(fraction, 0), 1) * 100)) pour cent d'image d'origine")
@@ -73,14 +84,15 @@ struct CompressionPreviewSlider: View {
                 .frame(width: handleSize, height: handleSize)
                 .shadow(color: .black.opacity(0.35), radius: 8, y: 2)
 
-            HStack(spacing: 2) {
+            HStack(spacing: 3) {
                 Image(systemName: "chevron.left")
                 Image(systemName: "chevron.right")
             }
-            .font(.system(size: 10, weight: .bold))
+            .font(.system(size: 11, weight: .bold))
             .foregroundStyle(Theme.background)
         }
         .frame(width: handleSize, height: handleSize)
+        .allowsHitTesting(false)
     }
 
     private var labels: some View {

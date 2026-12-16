@@ -14,6 +14,7 @@ final class LibraryStore {
         static let videoSettings = "hevc.videoSettings"
         static let photoSettings = "hevc.photoSettings"
         static let lifetimeSaved = "hevc.lifetimeSaved"
+        static let handled = "hevc.handledIdentifiers"
     }
 
     var authorization: PhotoAuthorization = .notDetermined
@@ -38,6 +39,12 @@ final class LibraryStore {
     }
     var lifetimeSavedBytes: Int64 {
         didSet { UserDefaults.standard.set(lifetimeSavedBytes, forKey: Keys.lifetimeSaved) }
+    }
+    var handledIdentifiers: Set<String> {
+        didSet {
+            let capped = Array(handledIdentifiers.prefix(4_000))
+            UserDefaults.standard.set(capped, forKey: Keys.handled)
+        }
     }
 
     var sortOrder: MediaSortOrder = .largest {
@@ -98,6 +105,7 @@ final class LibraryStore {
         }
         photoSettings = restoredPhotoSettings
         lifetimeSavedBytes = UserDefaults.standard.object(forKey: Keys.lifetimeSaved) as? Int64 ?? 0
+        handledIdentifiers = Set(UserDefaults.standard.stringArray(forKey: Keys.handled) ?? [])
         eventTask = nil
         eventTask = Task { [weak self] in
             await self?.observeEvents()
@@ -130,8 +138,21 @@ final class LibraryStore {
     }
 
     var visibleItems: [MediaItem] {
-        let filtered = items.filter { filter.matches($0, albumIdentifiers: albumIdentifiers) }
+        let filtered = items.filter {
+            !handledIdentifiers.contains($0.id)
+                && filter.matches($0, albumIdentifiers: albumIdentifiers)
+        }
         return sortOrder.sorted(filtered, options: compressionOptions, seed: sortSeed)
+    }
+
+    var handledCount: Int { handledIdentifiers.count }
+
+    func markHandled(_ item: MediaItem) {
+        handledIdentifiers.insert(item.id)
+    }
+
+    func restoreHandledItems() {
+        handledIdentifiers.removeAll()
     }
 
     var visibleSummary: LibrarySummary {
@@ -391,6 +412,35 @@ final class LibraryStore {
         }
     }
 
+    func deleteItem(_ item: MediaItem) async {
+        do {
+            try await library.deleteAssets(identifiers: [item.id])
+            items.removeAll { $0.id == item.id }
+            pendingDeleteOriginals.removeAll { $0.id == item.id }
+            handledIdentifiers.remove(item.id)
+            await reload(showLoadingOverlay: false)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func addToAlbum(_ albumID: String, item: MediaItem) async {
+        do {
+            try await library.addAssets([item.id], toAlbum: albumID)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func createAlbum(named title: String, item: MediaItem) async {
+        do {
+            _ = try await library.createAlbum(named: title, assets: [item.id])
+            await loadAlbums()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
     func deleteOriginal(_ item: MediaItem) async {
         do {
             try await library.deleteAssets(identifiers: [item.id])
@@ -477,6 +527,12 @@ final class LibraryStore {
                 activeJobs[job.assetIdentifier] = job
                 if currentJob?.id == job.id {
                     currentJob = nil
+                }
+                if case .completed = job.phase {
+                    handledIdentifiers.insert(job.assetIdentifier)
+                    if let output = job.outputIdentifier {
+                        handledIdentifiers.insert(output)
+                    }
                 }
                 if case .completed = job.phase,
                    !currentRunDeletesOriginals,

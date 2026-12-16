@@ -1,34 +1,14 @@
 import SwiftUI
 
-enum HomeRoute: Hashable {
-    case compress
-}
-
 struct RootView: View {
     @State private var store = LibraryStore()
-    @State private var path: [HomeRoute] = []
+    @State private var tab: AppTab = .compress
     @Environment(\.scenePhase) private var scenePhase
-    @Namespace private var zoomNamespace
 
     var body: some View {
         Group {
             if store.authorization.canReadLibrary {
-                NavigationStack(path: $path) {
-                    HomeView(
-                        zoomNamespace: zoomNamespace,
-                        onOpenCompress: { path.append(.compress) }
-                    )
-                    .navigationDestination(for: HomeRoute.self) { route in
-                        switch route {
-                        case .compress:
-                            CompressView()
-                                .navigationTransition(
-                                    .zoom(sourceID: HomeRoute.compress, in: zoomNamespace)
-                                )
-                        }
-                    }
-                }
-                .tint(Theme.blue)
+                content
             } else if store.authorization == .notDetermined {
                 PermissionView(isDenied: false) {
                     await store.requestAccess()
@@ -66,6 +46,22 @@ struct RootView: View {
             }
         } message: {
             Text(store.errorMessage ?? "")
+        }
+    }
+
+    private var content: some View {
+        ZStack {
+            Theme.background.ignoresSafeArea()
+
+            switch tab {
+            case .compress:
+                CompressView()
+            case .settings:
+                SettingsView()
+            }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            FloatingTabBar(selection: $tab)
         }
     }
 }

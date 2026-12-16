@@ -3,49 +3,51 @@ import UIKit
 
 struct CompressView: View {
     @Environment(LibraryStore.self) private var store
-    @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
 
     @State private var selectedItem: MediaItem?
+    @State private var albumTarget: MediaItem?
     @State private var showVideoSettings = false
     @State private var showPhotoSettings = false
     @State private var showDeleteConfirmation = false
-
-    private let columns = [
-        GridItem(.flexible(), spacing: 12),
-        GridItem(.flexible(), spacing: 12)
-    ]
+    @State private var showDuplicates = false
 
     var body: some View {
         ZStack {
             Theme.background.ignoresSafeArea()
 
-            ScrollView {
-                VStack(spacing: 16) {
-                    navigationBar
+            List {
+                navigationBar
+                    .listRowChrome()
 
-                    HeroSavingsCard(
-                        summary: store.visibleSummary,
-                        isRunning: store.isCompressing,
-                        isPaused: isPaused,
-                        action: handlePrimary
-                    )
-                    .padding(.horizontal, 16)
+                HeroSavingsCard(
+                    summary: store.visibleSummary,
+                    isRunning: store.isCompressing,
+                    isPaused: isPaused,
+                    action: handlePrimary
+                )
+                .listRowChrome(EdgeInsets(top: 2, leading: 16, bottom: 8, trailing: 16))
 
-                    if store.filter.isActive {
-                        activeFilterRow
-                            .padding(.horizontal, 16)
-                    }
-
-                    if store.authorization == .limited {
-                        limitedBanner
-                            .padding(.horizontal, 16)
-                    }
-
-                    grid
+                if store.filter.isActive {
+                    activeFilterRow
+                        .listRowChrome()
                 }
-                .padding(.bottom, 120)
+
+                if store.authorization == .limited {
+                    limitedBanner
+                        .listRowChrome()
+                }
+
+                if store.handledCount > 0 {
+                    handledBanner
+                        .listRowChrome()
+                }
+
+                mediaSection
             }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .environment(\.defaultMinListRowHeight, 1)
             .refreshable {
                 await store.reload()
             }
@@ -54,7 +56,6 @@ struct CompressView: View {
                 loadingOverlay
             }
         }
-        .toolbar(.hidden, for: .navigationBar)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if store.isCompressing, let job = store.currentJob {
                 FloatingProgressBar(
@@ -69,6 +70,12 @@ struct CompressView: View {
         }
         .sheet(item: $selectedItem) { item in
             MediaDetailsSheet(item: item)
+        }
+        .sheet(item: $albumTarget) { item in
+            AlbumPickerSheet(item: item)
+        }
+        .fullScreenCover(isPresented: $showDuplicates) {
+            DuplicatesView()
         }
         .sheet(isPresented: $showVideoSettings) {
             VideoCompressionSheet()
@@ -104,9 +111,13 @@ struct CompressView: View {
 
     private var navigationBar: some View {
         HStack(spacing: 10) {
-            CircleIconButton(systemName: "chevron.left", size: 40) {
-                dismiss()
+            CircleIconButton(systemName: "trash.fill", size: 40, fill: Theme.red) {
+                showDuplicates = true
             }
+
+            Text("Compression")
+                .font(.system(size: 20, weight: .bold))
+                .foregroundStyle(.white)
 
             Spacer(minLength: 6)
 
@@ -356,24 +367,80 @@ struct CompressView: View {
     }
 
     @ViewBuilder
-    private var grid: some View {
+    private var mediaSection: some View {
         if store.visibleItems.isEmpty {
             emptyState
-                .padding(.horizontal, 16)
+                .listRowChrome()
         } else {
-            LazyVGrid(columns: columns, spacing: 12) {
-                ForEach(store.visibleItems) { item in
-                    MediaGridCard(
-                        item: item,
-                        estimate: store.estimate(for: item),
-                        job: store.activeJobs[item.id],
-                        onInfo: { selectedItem = item },
-                        onTap: { selectedItem = item }
-                    )
+            ForEach(store.visibleItems) { item in
+                MediaSwipeRow(
+                    item: item,
+                    estimate: store.estimate(for: item),
+                    job: store.activeJobs[item.id]
+                )
+                .listRowChrome(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+                .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .onTapGesture { selectedItem = item }
+                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                    Button(role: .destructive) {
+                        Task { await store.deleteItem(item) }
+                    } label: {
+                        Label("Jeter", systemImage: "trash")
+                    }
+
+                    Button {
+                        Task { await store.toggleFavorite(item) }
+                    } label: {
+                        Label(item.isFavorite ? "Retirer" : "Favori", systemImage: item.isFavorite ? "heart.slash" : "heart")
+                    }
+                    .tint(Theme.orange)
+                }
+                .swipeActions(edge: .leading, allowsFullSwipe: true) {
+                    Button {
+                        store.markHandled(item)
+                    } label: {
+                        Label("Garder", systemImage: "checkmark")
+                    }
+                    .tint(Theme.green)
+
+                    Button {
+                        albumTarget = item
+                    } label: {
+                        Label("Album", systemImage: "rectangle.stack.badge.plus")
+                    }
+                    .tint(Theme.blue)
                 }
             }
-            .padding(.horizontal, 16)
         }
+    }
+
+    private var handledBanner: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "checkmark.circle.fill")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Theme.green)
+
+            Text(
+                store.handledCount == 1
+                    ? "1 média déjà traité, masqué de la liste."
+                    : "\(store.handledCount) médias déjà traités, masqués de la liste."
+            )
+                .font(.caption)
+                .foregroundStyle(Theme.secondaryText)
+                .lineLimit(2)
+
+            Spacer(minLength: 6)
+
+            Button("Afficher") {
+                store.restoreHandledItems()
+            }
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(Theme.blue)
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .surfaceCard(cornerRadius: 18)
     }
 
     private var emptyState: some View {
@@ -472,5 +539,13 @@ struct CompressView: View {
         } else {
             Task { await store.startCompression(deleteOriginalsApproved: false) }
         }
+    }
+}
+
+private extension View {
+    func listRowChrome(_ insets: EdgeInsets = EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16)) -> some View {
+        listRowInsets(insets)
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
     }
 }

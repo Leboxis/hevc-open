@@ -84,6 +84,7 @@ struct CompressionJob: Identifiable, Hashable, Sendable {
     var phase: CompressionPhase
     var updatedAt: Date
     var outputByteCount: Int64?
+    var outputIdentifier: String?
 
     init(
         id: UUID = UUID(),
@@ -95,7 +96,8 @@ struct CompressionJob: Identifiable, Hashable, Sendable {
         createdAt: Date = .now,
         phase: CompressionPhase = .queued,
         updatedAt: Date = .now,
-        outputByteCount: Int64? = nil
+        outputByteCount: Int64? = nil,
+        outputIdentifier: String? = nil
     ) {
         self.id = id
         self.assetIdentifier = assetIdentifier
@@ -107,6 +109,7 @@ struct CompressionJob: Identifiable, Hashable, Sendable {
         self.phase = phase
         self.updatedAt = updatedAt
         self.outputByteCount = outputByteCount
+        self.outputIdentifier = outputIdentifier
     }
 
     var savedBytes: Int64 {

@@ -9,6 +9,11 @@ actor CompressionQueueActor {
 
     nonisolated let events: AsyncStream<CompressionEvent>
 
+    private struct JobOutcome {
+        let outputBytes: Int64
+        let createdIdentifier: String?
+    }
+
     private let library: PhotoLibraryService
     private let continuation: AsyncStream<CompressionEvent>.Continuation
     private var pending: [CompressionJob] = []
@@ -89,9 +94,10 @@ actor CompressionQueueActor {
             continuation.yield(.jobStarted(job))
 
             do {
-                let outputBytes = try await run(job: job, options: options, cancellation: cancellation)
-                job.outputByteCount = outputBytes
-                job.phase = .completed(savedBytes: max(0, job.sourceBytes - outputBytes))
+                let outcome = try await run(job: job, options: options, cancellation: cancellation)
+                job.outputByteCount = outcome.outputBytes
+                job.outputIdentifier = outcome.createdIdentifier
+                job.phase = .completed(savedBytes: max(0, job.sourceBytes - outcome.outputBytes))
                 job.updatedAt = .now
                 stats.record(job)
                 continuation.yield(.jobCompleted(job))
@@ -126,7 +132,7 @@ actor CompressionQueueActor {
         job: CompressionJob,
         options: CompressionOptions,
         cancellation: CancellationBox
-    ) async throws -> Int64 {
+    ) async throws -> JobOutcome {
         guard let item = itemCache[job.assetIdentifier] else {
             if let fetched = await library.fetchItem(identifier: job.assetIdentifier) {
                 itemCache[job.assetIdentifier] = fetched
@@ -153,7 +159,7 @@ actor CompressionQueueActor {
         item: MediaItem,
         options: CompressionOptions,
         cancellation: CancellationBox
-    ) async throws -> Int64 {
+    ) async throws -> JobOutcome {
         let fileExtension = item.kind == .video ? "mov" : options.effectiveImageFormat.fileExtension
         let outputURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("hevc-output-\(UUID().uuidString)")
@@ -199,7 +205,7 @@ actor CompressionQueueActor {
 
             if cancellation.isCancelled { throw CompressionFailure.cancelled }
 
-            _ = try await library.saveVideo(
+            let createdIdentifier = try await library.saveVideo(
                 at: outputURL,
                 creationDate: item.creationDate,
                 coordinate: item.coordinate,
@@ -208,7 +214,10 @@ actor CompressionQueueActor {
                 originalFilename: item.originalFilename
             )
             await deleteOriginalIfRequested(item: item, options: options)
-            return result.outputByteCount
+            return JobOutcome(
+                outputBytes: result.outputByteCount,
+                createdIdentifier: createdIdentifier
+            )
 
         case .photo:
             guard let image = await library.imageData(for: item.id) else {
@@ -246,7 +255,7 @@ actor CompressionQueueActor {
 
             if cancellation.isCancelled { throw CompressionFailure.cancelled }
 
-            _ = try await library.savePhoto(
+            let createdIdentifier = try await library.savePhoto(
                 at: outputURL,
                 creationDate: item.creationDate,
                 coordinate: item.coordinate,
@@ -256,7 +265,10 @@ actor CompressionQueueActor {
                 pairedVideoURL: motion?.url
             )
             await deleteOriginalIfRequested(item: item, options: options)
-            return result.outputByteCount
+            return JobOutcome(
+                outputBytes: result.outputByteCount,
+                createdIdentifier: createdIdentifier
+            )
         }
     }
 

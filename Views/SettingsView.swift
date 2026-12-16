@@ -1,10 +1,23 @@
 import SwiftUI
 
 struct SettingsView: View {
+    var onClose: (() -> Void)? = nil
+
     @Environment(LibraryStore.self) private var store
-    @Environment(\.dismiss) private var dismiss
 
     @State private var showDuplicates = false
+
+    private var appVersion: String {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—"
+    }
+
+    private var handledSummary: String {
+        switch store.handledCount {
+        case 0: "Aucun média masqué pour l'instant."
+        case 1: "1 média masqué après compression ou swipe."
+        default: "\(store.handledCount) médias masqués après compression ou swipe."
+        }
+    }
 
     private var previewVideoEstimate: CompressionEstimate? {
         guard let video = store.previewVideo else { return nil }
@@ -80,6 +93,31 @@ struct SettingsView: View {
                         }
                         .buttonStyle(.plain)
                     }
+                    settingsSection("Médias traités") {
+                        Button {
+                            store.restoreHandledItems()
+                        } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: "arrow.clockwise")
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .foregroundStyle(Theme.blue)
+                                    .frame(width: 24)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text("Réafficher les médias traités")
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(.white)
+                                    Text(handledSummary)
+                                    .font(.caption)
+                                    .foregroundStyle(Theme.secondaryText)
+                                }
+                                Spacer()
+                            }
+                            .padding(.vertical, 13)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(store.handledCount == 0)
+                    }
                     settingsSection("Confidentialité") {
                         infoRow(
                             icon: "lock.shield",
@@ -111,7 +149,7 @@ struct SettingsView: View {
                         }
                     }
                     settingsSection("À propos") {
-                        StatRow(title: "Version", value: "0.4.2")
+                        StatRow(title: "Version", value: appVersion)
                         Divider().overlay(Theme.stroke)
                         StatRow(title: "Moteur", value: "HEVC · HEIC · Vision")
                     }
@@ -125,8 +163,6 @@ struct SettingsView: View {
                 .padding(.bottom, 30)
             }
         }
-        .presentationDetents([.large])
-        .presentationDragIndicator(.visible)
         .fullScreenCover(isPresented: $showDuplicates) {
             DuplicatesView()
         }
@@ -135,8 +171,8 @@ struct SettingsView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                CircleIconButton(systemName: "xmark") {
-                    dismiss()
+                if let onClose {
+                    CircleIconButton(systemName: "xmark", action: onClose)
                 }
                 Spacer()
             }
