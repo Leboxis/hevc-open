@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 enum AppScreen: Hashable {
     case home
@@ -33,6 +34,9 @@ struct RootView: View {
         .background(Theme.background.ignoresSafeArea())
         .task {
             await store.bootstrap()
+        }
+        .onChange(of: store.isCompressing, initial: true) { _, compressing in
+            UIApplication.shared.isIdleTimerDisabled = compressing
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background {
@@ -90,14 +94,12 @@ struct RootView: View {
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if screen != .home {
-                FloatingTabBar(current: screen) { next in
-                    screen = next
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.bottom, 4)
-                .transition(.move(edge: .bottom).combined(with: .opacity))
+            FloatingTabBar(current: screen) { next in
+                screen = next
             }
+            .frame(maxWidth: .infinity)
+            .padding(.bottom, 4)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
         }
         .animation(.easeInOut(duration: 0.18), value: screen)
     }
