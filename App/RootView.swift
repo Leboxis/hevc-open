@@ -1,9 +1,17 @@
 import SwiftUI
 
+enum AppScreen: Hashable {
+    case home
+    case compress
+    case duplicates
+    case clutter
+    case swipe
+    case settings
+}
+
 struct RootView: View {
     @State private var store = LibraryStore()
-    @State private var screen: RootScreen = .home
-    @State private var showDuplicates = false
+    @State private var screen: AppScreen = .home
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
@@ -56,31 +64,24 @@ struct RootView: View {
 
             switch screen {
             case .home:
-                HomeView(onOpenCompress: { screen = .compress })
+                HomeView(
+                    onOpenCompress: { screen = .compress },
+                    onOpenDuplicates: { screen = .duplicates },
+                    onOpenClutter: { screen = .clutter },
+                    onOpenSwipe: { screen = .swipe },
+                    onOpenSettings: { screen = .settings }
+                )
             case .compress:
                 CompressView(onClose: { screen = .home })
+            case .duplicates:
+                DuplicatesView(onClose: { screen = .home })
+            case .clutter:
+                ClutterView(onClose: { screen = .home })
+            case .swipe:
+                SwipeReviewView(onClose: { screen = .home })
             case .settings:
                 SettingsView(onClose: { screen = .home })
             }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            FloatingActionBar(
-                screen: screen,
-                onDuplicates: { showDuplicates = true },
-                onScreenshots: { openScreenshots() },
-                onCompress: { screen = .compress },
-                onSettings: { screen = .settings }
-            )
-        }
-        .fullScreenCover(isPresented: $showDuplicates) {
-            DuplicatesView()
-        }
-    }
-
-    private func openScreenshots() {
-        store.filter = MediaFilter()
-        store.filter.category = .screenshot
-        store.albumIdentifiers = nil
-        screen = .compress
     }
 }

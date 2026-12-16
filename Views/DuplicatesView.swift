@@ -1,13 +1,28 @@
 import SwiftUI
 
-enum DuplicateCategory: Hashable {
+enum DuplicateCategory: String, CaseIterable, Identifiable, Hashable {
+    case exact
+    case similar
     case nearDuplicates
     case bursts
 
+    var id: String { rawValue }
+
     var label: String {
         switch self {
+        case .exact: "Exact"
+        case .similar: "Similaire"
         case .nearDuplicates: "Quasi identique"
         case .bursts: "Rafale"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .exact: "checkmark.circle.fill"
+        case .similar: "square.on.square"
+        case .nearDuplicates: "circle.dotted.circle"
+        case .bursts: "square.stack.3d.down.right"
         }
     }
 }
@@ -34,8 +49,8 @@ enum DuplicateSortOrder: String, CaseIterable, Identifiable, Sendable {
     var icon: String {
         switch self {
         case .biggestSavings: "arrow.down.circle"
-        case .newest: "arrow.down"
-        case .oldest: "arrow.up"
+        case .newest: "clock"
+        case .oldest: "clock.arrow.circlepath"
         case .mostItems: "square.stack"
         case .highestConfidence: "checkmark.seal"
         }
@@ -43,30 +58,58 @@ enum DuplicateSortOrder: String, CaseIterable, Identifiable, Sendable {
 }
 
 struct DuplicatesView: View {
+    var onClose: (() -> Void)? = nil
+
     @Environment(LibraryStore.self) private var store
     @Environment(\.dismiss) private var dismiss
 
-    @State private var category: DuplicateCategory = .nearDuplicates
-    @State private var sortOrder: DuplicateSortOrder = .biggestSavings
-    @State private var showSort = false
+    @State private var category: DuplicateCategory = .exact
+    @State private var sortOrder: DuplicateSortOrder = .newest
     @State private var compareGroup: DuplicateGroup?
     @State private var showDeleteConfirmation = false
 
+    private var exactGroups: [DuplicateGroup] {
+        store.duplicates.filter { $0.kind == .exact }
+    }
+
     private var burstGroups: [DuplicateGroup] {
         store.duplicates.filter(Self.isBurst)
+    }
+
+    private var similarGroups: [DuplicateGroup] {
+        store.duplicates.filter { $0.kind == .similar && !Self.isBurst($0) }
     }
 
     private var nearGroups: [DuplicateGroup] {
         store.duplicates.filter { !Self.isBurst($0) }
     }
 
+    private func groups(for cat: DuplicateCategory) -> [DuplicateGroup] {
+        switch cat {
+        case .exact: exactGroups
+        case .similar: similarGroups
+        case .nearDuplicates: nearGroups
+        case .bursts: burstGroups
+        }
+    }
+
     private var visibleGroups: [DuplicateGroup] {
-        let groups = category == .bursts ? burstGroups : nearGroups
-        return Self.sorted(groups, by: sortOrder)
+        Self.sorted(groups(for: category), by: sortOrder)
     }
 
     private var visibleSavings: Int64 {
         visibleGroups.reduce(Int64(0)) { $0 + $1.potentialSavingsBytes }
+    }
+
+    private var selectedBytes: Int64 {
+        let idSet = store.selectedDuplicateIDs
+        return store.items
+            .filter { idSet.contains($0.id) }
+            .reduce(Int64(0)) { $0 + $1.byteCount }
+    }
+
+    private var firstSelectedID: String? {
+        store.selectedDuplicateIDs.first
     }
 
     private var savingsLabel: String {
@@ -85,18 +128,29 @@ struct DuplicatesView: View {
             Theme.background.ignoresSafeArea()
 
             ScrollView {
-                VStack(spacing: 16) {
+                VStack(alignment: .leading, spacing: 14) {
                     header
 
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Doublons")
+                            .font(.system(size: 34, weight: .bold))
+                            .tracking(-0.6)
+                            .foregroundStyle(.white)
+                        Text("\(savingsLabel) libérables · \(store.duplicates.count) groupes")
+                            .font(.subheadline)
+                            .monospacedDigit()
+                            .foregroundStyle(Theme.secondaryText)
+                    }
+                    .padding(.horizontal, 16)
+
                     categoryPills
-                        .padding(.horizontal, 16)
 
                     if store.isScanningDuplicates {
                         scanningCard
                             .padding(.horizontal, 16)
                     }
 
-                    if store.duplicates.isEmpty, !store.isScanningDuplicates {
+                    if visibleGroups.isEmpty, !store.isScanningDuplicates {
                         emptyCard
                             .padding(.horizontal, 16)
                     }
@@ -114,15 +168,11 @@ struct DuplicatesView: View {
                 }
                 .padding(.bottom, 120)
             }
+            .scrollIndicators(.hidden)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if !store.duplicates.isEmpty {
                 selectionBar
-            }
-        }
-        .sheet(isPresented: $showSort) {
-            DuplicateSortSheet(selection: sortOrder) { order in
-                sortOrder = order
             }
         }
         .fullScreenCover(item: $compareGroup) { group in
@@ -144,28 +194,46 @@ struct DuplicatesView: View {
             if !store.hasScannedDuplicates, !store.isScanningDuplicates, store.items.count > 1 {
                 await store.scanDuplicates()
             }
+            if exactGroups.isEmpty, !nearGroups.isEmpty {
+                category = .nearDuplicates
+            }
         }
     }
 
     private var header: some View {
-        HStack(alignment: .top, spacing: 10) {
+        HStack(spacing: 10) {
             CircleIconButton(systemName: "chevron.left", size: 40) {
-                dismiss()
+                if let onClose {
+                    onClose()
+                } else {
+                    dismiss()
+                }
             }
 
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Doublons")
-                    .font(.system(size: 32, weight: .bold))
-                    .foregroundStyle(.white)
-                Text("\(savingsLabel) libérables · \(store.duplicates.count) groupes")
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.secondaryText)
+            if !store.selectedDuplicateIDs.isEmpty {
+                CircleIconButton(systemName: "xmark", size: 40) {
+                    store.clearDuplicateSelection()
+                }
             }
 
             Spacer(minLength: 6)
 
-            CircleIconButton(systemName: "arrow.up.arrow.down", size: 40) {
-                showSort = true
+            Menu {
+                Section("Trier") {
+                    Picker("Trier", selection: $sortOrder) {
+                        ForEach(DuplicateSortOrder.allCases) { order in
+                            Label(order.label, systemImage: order.icon).tag(order)
+                        }
+                    }
+                    .pickerStyle(.inline)
+                }
+            } label: {
+                Image(systemName: "arrow.up.arrow.down")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 40, height: 40)
+                    .background(Theme.surfaceElevated, in: Circle())
+                    .overlay(Circle().stroke(Theme.stroke, lineWidth: 1))
             }
         }
         .padding(.horizontal, 16)
@@ -173,19 +241,15 @@ struct DuplicatesView: View {
     }
 
     private var categoryPills: some View {
-        HStack(spacing: 8) {
-            categoryPill(.nearDuplicates, savings: nearSavings)
-            categoryPill(.bursts, savings: burstSavings)
-            Spacer(minLength: 0)
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(DuplicateCategory.allCases) { cat in
+                    let savings = groups(for: cat).reduce(Int64(0)) { $0 + $1.potentialSavingsBytes }
+                    categoryPill(cat, savings: savings)
+                }
+            }
+            .padding(.horizontal, 16)
         }
-    }
-
-    private var nearSavings: Int64 {
-        nearGroups.reduce(Int64(0)) { $0 + $1.potentialSavingsBytes }
-    }
-
-    private var burstSavings: Int64 {
-        burstGroups.reduce(Int64(0)) { $0 + $1.potentialSavingsBytes }
     }
 
     private func categoryPill(_ pillCategory: DuplicateCategory, savings: Int64) -> some View {
@@ -197,21 +261,24 @@ struct DuplicatesView: View {
             }
         } label: {
             HStack(spacing: 6) {
+                Image(systemName: pillCategory.icon)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(isSelected ? Theme.green : Theme.amber)
                 Text(pillCategory.label)
                     .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.white)
                 Text(savings.formatted(.byteCount(style: .file)))
                     .font(.caption.weight(.semibold))
                     .monospacedDigit()
                     .foregroundStyle(isSelected ? Theme.green : Theme.secondaryText)
             }
-            .foregroundStyle(.white)
             .padding(.horizontal, 13)
             .padding(.vertical, 9)
             .background(
-                isSelected ? Theme.green.opacity(0.22) : Theme.surfaceElevated,
+                isSelected ? Color(hex: 0x263E2E) : Theme.surfaceElevated,
                 in: Capsule()
             )
-            .overlay(Capsule().stroke(isSelected ? Theme.green : Theme.stroke, lineWidth: 1))
+            .overlay(Capsule().stroke(isSelected ? Theme.green.opacity(0.6) : Theme.stroke, lineWidth: 1))
         }
         .buttonStyle(.plain)
     }
@@ -228,7 +295,7 @@ struct DuplicatesView: View {
                     .foregroundStyle(Theme.secondaryText)
             }
             ProgressView(value: store.duplicateProgress)
-                .tint(Theme.blue)
+                .tint(Theme.green)
             Text("Hachage des copies exactes, puis comparaison locale des empreintes Vision.")
                 .font(.caption)
                 .foregroundStyle(Theme.secondaryText)
@@ -242,10 +309,10 @@ struct DuplicatesView: View {
             Image(systemName: "square.on.square")
                 .font(.system(size: 26, weight: .light))
                 .foregroundStyle(Theme.secondaryText)
-            Text("Aucun doublon trouvé")
+            Text("Aucun doublon dans cette catégorie")
                 .font(.headline)
                 .foregroundStyle(.white)
-            Text("Relancez un scan après avoir ajouté des médias.")
+            Text("Relancez un scan ou changez de catégorie.")
                 .font(.caption)
                 .foregroundStyle(Theme.secondaryText)
                 .multilineTextAlignment(.center)
@@ -261,54 +328,76 @@ struct DuplicatesView: View {
     }
 
     private var selectionBar: some View {
-        HStack(spacing: 12) {
+        let hasSelection = !store.selectedDuplicateIDs.isEmpty
+
+        return HStack(spacing: 12) {
+            if hasSelection, let thumbID = firstSelectedID {
+                MediaThumbnail(identifier: thumbID, targetSize: CGSize(width: 90, height: 90))
+                    .frame(width: 38, height: 38)
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            } else {
+                Image(systemName: "line.3.horizontal")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Theme.secondaryText)
+                    .frame(width: 36, height: 36)
+                    .background(Color.white.opacity(0.06), in: Circle())
+            }
+
             VStack(alignment: .leading, spacing: 2) {
-                Text("\(visibleGroups.count) groupes")
+                Text(hasSelection ? "\(store.selectedDuplicateIDs.count) sélectionnés" : "\(visibleGroups.count) groupes")
                     .font(.subheadline.weight(.semibold))
+                    .monospacedDigit()
                     .foregroundStyle(.white)
-                Text("Libère \(visibleSavings.formatted(.byteCount(style: .file)))")
+                Text("Libère \((hasSelection ? selectedBytes : visibleSavings).formatted(.byteCount(style: .file)))")
                     .font(.caption)
-                    .foregroundStyle(Theme.green)
+                    .monospacedDigit()
+                    .foregroundStyle(Theme.secondaryText)
             }
 
             Spacer(minLength: 8)
 
-            if !store.selectedDuplicateIDs.isEmpty {
+            if hasSelection {
                 Button {
                     showDeleteConfirmation = true
                 } label: {
-                    Text("Supprimer")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 10)
-                        .background(Theme.red, in: Capsule())
+                    HStack(spacing: 6) {
+                        Image(systemName: "trash")
+                            .font(.system(size: 13, weight: .semibold))
+                        Text("Supprimer")
+                            .font(.subheadline.weight(.semibold))
+                            .lineLimit(1)
+                    }
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 11)
+                    .background(Theme.coral, in: Capsule())
+                }
+                .buttonStyle(.plain)
+            } else {
+                Button {
+                    toggleAllVisible()
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 12, weight: .bold))
+                        Text(allVisibleSelected ? "Tout désél..." : "Tout sél...")
+                            .font(.subheadline.weight(.semibold))
+                            .lineLimit(1)
+                    }
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 11)
+                    .background(Color(hex: 0x3D5E46), in: Capsule())
                 }
                 .buttonStyle(.plain)
             }
-
-            Button {
-                toggleAllVisible()
-            } label: {
-                Text(allVisibleSelected ? "Tout désélectionner" : "Tout sélectionner")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 10)
-                    .background(Theme.green, in: Capsule())
-            }
-            .buttonStyle(.plain)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
-        .background(Theme.surfaceElevated, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .stroke(Theme.stroke, lineWidth: 1)
-        )
+        .background(Theme.surfaceElevated, in: Capsule())
+        .overlay(Capsule().stroke(Theme.stroke, lineWidth: 1))
         .padding(.horizontal, 16)
-        .padding(.bottom, 6)
+        .padding(.bottom, 8)
     }
 
     private func toggleGroup(_ group: DuplicateGroup) {
@@ -383,7 +472,7 @@ private struct DuplicateGroupCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(group.title)
@@ -400,16 +489,16 @@ private struct DuplicateGroupCard: View {
                     onToggleGroup(group)
                 } label: {
                     HStack(spacing: 5) {
-                        Image(systemName: groupSelected ? "checkmark" : "plus")
+                        Image(systemName: groupSelected ? "checkmark" : "sparkles")
                             .font(.system(size: 11, weight: .bold))
                         Text(groupSelected ? "Sélectionné" : "Sélectionner")
                             .font(.caption.weight(.semibold))
                     }
                     .foregroundStyle(.white)
-                    .padding(.horizontal, 11)
-                    .padding(.vertical, 7)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
                     .background(
-                        groupSelected ? Theme.green : Color.white.opacity(0.08),
+                        groupSelected ? Color(hex: 0x3D5E46) : Color.white.opacity(0.08),
                         in: Capsule()
                     )
                 }
@@ -422,32 +511,16 @@ private struct DuplicateGroupCard: View {
                 }
 
                 if group.items.count > 3 {
-                    Text("+\(group.items.count - 3)")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Theme.secondaryText)
-                        .frame(width: 52, height: 86)
+                    Button(action: onCompare) {
+                        Text("+\(group.items.count - 3)")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Theme.secondaryText)
+                            .frame(width: 52, height: 92)
+                    }
+                    .buttonStyle(.plain)
                 }
 
                 Spacer(minLength: 0)
-            }
-
-            HStack {
-                if let first = group.items.first {
-                    Text("\(first.byteCountLabel) chacun")
-                        .font(.caption2)
-                        .foregroundStyle(Theme.tertiaryText)
-                }
-                Spacer()
-                Button(action: onCompare) {
-                    HStack(spacing: 5) {
-                        Text("Comparer")
-                        Image(systemName: "chevron.right")
-                            .font(.caption2.weight(.bold))
-                    }
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(Theme.blue)
-                }
-                .buttonStyle(.plain)
             }
         }
         .padding(14)
@@ -455,13 +528,22 @@ private struct DuplicateGroupCard: View {
     }
 
     private func thumb(_ item: MediaItem) -> some View {
-        Button {
+        let isMarkedForDelete = selected.contains(item.id)
+        let isKeptInSelectedGroup = groupSelected && !isMarkedForDelete
+
+        return Button {
             onToggleItem(item.id)
         } label: {
-            ZStack(alignment: .topLeading) {
-                MediaThumbnail(identifier: item.id, targetSize: CGSize(width: 220, height: 220))
-                    .frame(width: 86, height: 86)
+            ZStack(alignment: .topTrailing) {
+                MediaThumbnail(identifier: item.id, targetSize: CGSize(width: 240, height: 240))
+                    .frame(width: 92, height: 92)
                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .overlay {
+                        if isMarkedForDelete {
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .fill(Color.black.opacity(0.35))
+                        }
+                    }
                     .overlay(alignment: .bottom) {
                         Text(item.byteCountLabel)
                             .font(.system(size: 9, weight: .semibold))
@@ -470,86 +552,27 @@ private struct DuplicateGroupCard: View {
                             .lineLimit(1)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 3)
-                            .background(.black.opacity(0.55), in: Capsule())
+                            .background(.black.opacity(0.6), in: Capsule())
                             .padding(5)
                     }
 
-                Image(systemName: selected.contains(item.id) ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(selected.contains(item.id) ? Theme.green : .white.opacity(0.85))
-                    .shadow(color: .black.opacity(0.4), radius: 3)
-                    .padding(5)
+                if isMarkedForDelete {
+                    Image(systemName: "trash.fill")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 22, height: 22)
+                        .background(Theme.red, in: Circle())
+                        .padding(6)
+                } else if isKeptInSelectedGroup {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 22, height: 22)
+                        .background(Theme.green, in: Circle())
+                        .padding(6)
+                }
             }
         }
         .buttonStyle(.plain)
-    }
-}
-
-private struct DuplicateSortSheet: View {
-    let selection: DuplicateSortOrder
-    let onSelect: (DuplicateSortOrder) -> Void
-
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("Trier")
-                .font(.system(size: 20, weight: .semibold))
-                .foregroundStyle(.white)
-                .padding(.horizontal, 20)
-
-            VStack(spacing: 0) {
-                ForEach(Array(DuplicateSortOrder.allCases.enumerated()), id: \.element.id) { index, option in
-                    Button {
-                        onSelect(option)
-                        dismiss()
-                    } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: option.icon)
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(Theme.blue)
-                                .frame(width: 24)
-
-                            Text(option.label)
-                                .font(.system(size: 17, weight: .semibold))
-                                .foregroundStyle(.white)
-
-                            Spacer(minLength: 8)
-
-                            if option == selection {
-                                Image(systemName: "checkmark")
-                                    .font(.system(size: 14, weight: .bold))
-                                    .foregroundStyle(Theme.blue)
-                            }
-                        }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 15)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-
-                    if index < DuplicateSortOrder.allCases.count - 1 {
-                        Divider()
-                            .overlay(Theme.stroke)
-                            .padding(.leading, 52)
-                    }
-                }
-            }
-            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .stroke(Theme.stroke, lineWidth: 1)
-            )
-            .padding(.horizontal, 16)
-
-            Spacer(minLength: 0)
-        }
-        .padding(.top, 22)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(Theme.background)
-        .presentationDetents([.height(CGFloat(DuplicateSortOrder.allCases.count) * 58 + 132)])
-        .presentationDragIndicator(.visible)
-        .presentationBackground(Theme.background)
-        .presentationCornerRadius(32)
     }
 }

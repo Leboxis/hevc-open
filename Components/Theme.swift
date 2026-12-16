@@ -1,18 +1,20 @@
 import SwiftUI
 
 enum Theme {
-    static let background = Color.black
-    static let surface = Color(hex: 0x1C1C1E)
-    static let surfaceElevated = Color(hex: 0x2C2C2E)
-    static let stroke = Color.white.opacity(0.10)
-    static let blue = Color(hex: 0x0A84FF)
-    static let green = Color(hex: 0x30D158)
-    static let red = Color(hex: 0xFF453A)
-    static let amber = Color(hex: 0xFFB340)
+    static let background = Color(hex: 0x141416)
+    static let surface = Color(hex: 0x222225)
+    static let surfaceElevated = Color(hex: 0x2C2C30)
+    static let stroke = Color.white.opacity(0.08)
+    static let blue = Color(hex: 0x3B7BF6)
+    static let green = Color(hex: 0x4CD964)
+    static let red = Color(hex: 0xD95B5B)
+    static let coral = Color(hex: 0x8F4E4E)
+    static let purple = Color(hex: 0x7A5C99)
+    static let amber = Color(hex: 0xC8A258)
     static let orange = Color(hex: 0xFF9500)
     static let gray = Color(hex: 0x8E8E93)
-    static let secondaryText = Color.white.opacity(0.55)
-    static let tertiaryText = Color.white.opacity(0.35)
+    static let secondaryText = Color.white.opacity(0.58)
+    static let tertiaryText = Color.white.opacity(0.38)
 }
 
 extension Color {

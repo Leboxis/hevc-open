@@ -8,50 +8,75 @@ struct CompressView: View {
     @Environment(\.openURL) private var openURL
 
     @State private var selectedItem: MediaItem?
-    @State private var albumTarget: MediaItem?
     @State private var showVideoSettings = false
     @State private var showPhotoSettings = false
     @State private var showDeleteConfirmation = false
+    @State private var hideOptimized = false
+
+    private let gridColumns = [
+        GridItem(.flexible(), spacing: 10),
+        GridItem(.flexible(), spacing: 10)
+    ]
+
+    private var displayedItems: [MediaItem] {
+        if hideOptimized {
+            return store.visibleItems.filter { store.estimate(for: $0).hasSavings }
+        }
+        return store.visibleItems
+    }
 
     var body: some View {
         ZStack {
             Theme.background.ignoresSafeArea()
 
-            List {
-                navigationBar
-                    .listRowChrome()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    navigationBar
 
-                HeroSavingsCard(
-                    summary: store.visibleSummary,
-                    isRunning: store.isCompressing,
-                    isPaused: isPaused,
-                    action: handlePrimary
-                )
-                .listRowChrome(EdgeInsets(top: 2, leading: 16, bottom: 8, trailing: 16))
+                    Text("Compresser")
+                        .font(.system(size: 34, weight: .bold))
+                        .tracking(-0.6)
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 16)
 
-                typeToggle
-                    .listRowChrome(EdgeInsets(top: 0, leading: 16, bottom: 6, trailing: 16))
+                    HeroSavingsCard(
+                        summary: LibrarySummary(items: displayedItems, options: store.compressionOptions),
+                        isRunning: store.isCompressing,
+                        isPaused: isPaused,
+                        action: handlePrimary
+                    )
+                    .padding(.horizontal, 16)
 
-                if store.filter.isActive {
-                    activeFilterRow
-                        .listRowChrome()
+                    if store.filter.isActive || hideOptimized {
+                        activeFilterRow
+                            .padding(.horizontal, 16)
+                    }
+
+                    if store.authorization == .limited {
+                        limitedBanner
+                            .padding(.horizontal, 16)
+                    }
+
+                    if displayedItems.isEmpty {
+                        emptyState
+                            .padding(.horizontal, 16)
+                    } else {
+                        LazyVGrid(columns: gridColumns, spacing: 10) {
+                            ForEach(displayedItems) { item in
+                                CompressGridTile(
+                                    item: item,
+                                    estimate: store.estimate(for: item),
+                                    job: store.activeJobs[item.id],
+                                    onTap: { selectedItem = item }
+                                )
+                            }
+                        }
+                        .padding(.horizontal, 16)
+                    }
                 }
-
-                if store.authorization == .limited {
-                    limitedBanner
-                        .listRowChrome()
-                }
-
-                if store.handledCount > 0 {
-                    handledBanner
-                        .listRowChrome()
-                }
-
-                mediaSection
+                .padding(.bottom, 100)
             }
-            .listStyle(.plain)
-            .scrollContentBackground(.hidden)
-            .environment(\.defaultMinListRowHeight, 1)
+            .scrollIndicators(.hidden)
             .refreshable {
                 await store.reload()
             }
@@ -74,9 +99,6 @@ struct CompressView: View {
         }
         .sheet(item: $selectedItem) { item in
             MediaDetailsSheet(item: item)
-        }
-        .sheet(item: $albumTarget) { item in
-            AlbumPickerSheet(item: item)
         }
         .sheet(isPresented: $showVideoSettings) {
             VideoCompressionSheet()
@@ -110,49 +132,11 @@ struct CompressView: View {
         }
     }
 
-    private var typeToggle: some View {
-        HStack(spacing: 4) {
-            ForEach(MediaTypeFilter.allCases) { type in
-                Button {
-                    withAnimation(.snappy(duration: 0.2)) {
-                        store.filter.type = type
-                    }
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: type.icon)
-                            .font(.system(size: 12, weight: .semibold))
-                        Text(type.shortLabel)
-                            .font(.system(size: 13, weight: .semibold))
-                    }
-                    .foregroundStyle(store.filter.type == type ? Theme.background : Theme.secondaryText)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 9)
-                    .background {
-                        if store.filter.type == type {
-                            Capsule().fill(.white)
-                        }
-                    }
-                    .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Compresser : \(type.label)")
-                .accessibilityAddTraits(store.filter.type == type ? [.isSelected] : [])
-            }
-        }
-        .padding(4)
-        .background(Color.white.opacity(0.05), in: Capsule())
-        .overlay(Capsule().stroke(Theme.stroke, lineWidth: 1))
-    }
-
     private var navigationBar: some View {
         HStack(spacing: 10) {
             CircleIconButton(systemName: "chevron.left", size: 40) {
                 onClose()
             }
-
-            Text("Compression")
-                .font(.system(size: 20, weight: .bold))
-                .foregroundStyle(.white)
 
             Spacer(minLength: 6)
 
@@ -168,7 +152,7 @@ struct CompressView: View {
                 } label: {
                     menuIcon("line.3.horizontal.decrease")
                         .overlay(alignment: .topTrailing) {
-                            if store.filter.isActive {
+                            if store.filter.isActive || hideOptimized {
                                 Circle()
                                     .fill(Theme.blue)
                                     .frame(width: 7, height: 7)
@@ -178,17 +162,17 @@ struct CompressView: View {
                 }
             }
             .padding(3)
-            .background(.ultraThinMaterial, in: Capsule())
+            .background(Theme.surfaceElevated, in: Capsule())
             .overlay(Capsule().stroke(Theme.stroke, lineWidth: 1))
 
             Menu {
                 compressionMenu
             } label: {
-                Image(systemName: "gearshape")
+                Image(systemName: "slider.horizontal.3")
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(.white)
                     .frame(width: 40, height: 40)
-                    .background(.ultraThinMaterial, in: Circle())
+                    .background(Theme.surfaceElevated, in: Circle())
                     .overlay(Circle().stroke(Theme.stroke, lineWidth: 1))
             }
         }
@@ -200,7 +184,7 @@ struct CompressView: View {
         Image(systemName: systemName)
             .font(.system(size: 15, weight: .semibold))
             .foregroundStyle(.white)
-            .frame(width: 40, height: 40)
+            .frame(width: 40, height: 34)
             .contentShape(Circle())
     }
 
@@ -228,6 +212,12 @@ struct CompressView: View {
         }
 
         Section("Filtres") {
+            Button {
+                hideOptimized.toggle()
+            } label: {
+                Label("Masquer optimisé", systemImage: hideOptimized ? "checkmark.circle.fill" : "checkmark.circle")
+            }
+
             Menu {
                 Picker("Date", selection: dateBinding) {
                     ForEach(MediaDateWindow.allCases) { window in
@@ -247,7 +237,7 @@ struct CompressView: View {
                 }
                 .pickerStyle(.inline)
             } label: {
-                Label("Catégorie", systemImage: "square.stack")
+                Label("Catégorie", systemImage: "square.grid.2x2")
             }
 
             Menu {
@@ -279,11 +269,12 @@ struct CompressView: View {
                 }
                 .pickerStyle(.inline)
             } label: {
-                Label("Exclure", systemImage: "eye.slash")
+                Label("Exclure", systemImage: "minus.circle")
             }
 
-            if store.filter.isActive {
+            if store.filter.isActive || hideOptimized {
                 Button(role: .destructive) {
+                    hideOptimized = false
                     Task { await store.resetFilter() }
                 } label: {
                     Label("Effacer les filtres", systemImage: "xmark.circle")
@@ -303,7 +294,7 @@ struct CompressView: View {
         Button {
             showPhotoSettings = true
         } label: {
-            Label("Compression photo · \(store.photoSettings.level.title)", systemImage: "photo")
+            Label("Compression de photos · \(store.photoSettings.level.title)", systemImage: "photo")
         }
 
         Divider()
@@ -311,7 +302,7 @@ struct CompressView: View {
         Button(role: .destructive) {
             store.resetCompressionDefaults()
         } label: {
-            Label("Réinitialiser les réglages", systemImage: "arrow.counterclockwise")
+            Label("Rétablir les valeurs par défaut", systemImage: "arrow.counterclockwise")
         }
     }
 
@@ -348,11 +339,13 @@ struct CompressView: View {
 
             Spacer(minLength: 6)
 
-            Text("\(store.filteredCount)")
+            Text("\(displayedItems.count)")
                 .font(.caption.weight(.semibold))
+                .monospacedDigit()
                 .foregroundStyle(.white)
 
             Button {
+                hideOptimized = false
                 Task { await store.resetFilter() }
             } label: {
                 Text("Effacer")
@@ -368,18 +361,11 @@ struct CompressView: View {
 
     private var filterSummary: String {
         var parts: [String] = []
-        if store.filter.type != .all {
-            parts.append(store.filter.type.label)
-        }
-        if store.filter.dateWindow != .any {
-            parts.append(store.filter.dateWindow.label)
-        }
-        if store.filter.category != .any {
-            parts.append(store.filter.category.label)
-        }
-        if store.filter.exclusion != .none {
-            parts.append("Sans \(store.filter.exclusion.label)")
-        }
+        if store.filter.type != .all { parts.append(store.filter.type.label) }
+        if hideOptimized { parts.append("Optimisables") }
+        if store.filter.dateWindow != .any { parts.append(store.filter.dateWindow.label) }
+        if store.filter.category != .any { parts.append(store.filter.category.label) }
+        if store.filter.exclusion != .none { parts.append("Sans \(store.filter.exclusion.label)") }
         if let albumID = store.filter.albumID,
            let album = store.availableAlbums.first(where: { $0.id == albumID }) {
             parts.append(album.title)
@@ -390,83 +376,6 @@ struct CompressView: View {
     private var isPaused: Bool {
         if case .paused = store.queuePhase { return true }
         return false
-    }
-
-    @ViewBuilder
-    private var mediaSection: some View {
-        if store.visibleItems.isEmpty {
-            emptyState
-                .listRowChrome()
-        } else {
-            ForEach(store.visibleItems) { item in
-                MediaSwipeRow(
-                    item: item,
-                    estimate: store.estimate(for: item),
-                    job: store.activeJobs[item.id]
-                )
-                .listRowChrome(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
-                .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                .onTapGesture { selectedItem = item }
-                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                    Button(role: .destructive) {
-                        Task { await store.deleteItem(item) }
-                    } label: {
-                        Label("Jeter", systemImage: "trash")
-                    }
-
-                    Button {
-                        Task { await store.toggleFavorite(item) }
-                    } label: {
-                        Label(item.isFavorite ? "Retirer" : "Favori", systemImage: item.isFavorite ? "heart.slash" : "heart")
-                    }
-                    .tint(Theme.orange)
-                }
-                .swipeActions(edge: .leading, allowsFullSwipe: true) {
-                    Button {
-                        store.markHandled(item)
-                    } label: {
-                        Label("Garder", systemImage: "checkmark")
-                    }
-                    .tint(Theme.green)
-
-                    Button {
-                        albumTarget = item
-                    } label: {
-                        Label("Album", systemImage: "rectangle.stack.badge.plus")
-                    }
-                    .tint(Theme.blue)
-                }
-            }
-        }
-    }
-
-    private var handledBanner: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "checkmark.circle.fill")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(Theme.green)
-
-            Text(
-                store.handledCount == 1
-                    ? "1 média déjà traité, masqué de la liste."
-                    : "\(store.handledCount) médias déjà traités, masqués de la liste."
-            )
-                .font(.caption)
-                .foregroundStyle(Theme.secondaryText)
-                .lineLimit(2)
-
-            Spacer(minLength: 6)
-
-            Button("Afficher") {
-                store.restoreHandledItems()
-            }
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(Theme.blue)
-            .buttonStyle(.plain)
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .surfaceCard(cornerRadius: 18)
     }
 
     private var emptyState: some View {
@@ -488,19 +397,14 @@ struct CompressView: View {
             .foregroundStyle(Theme.secondaryText)
             .multilineTextAlignment(.center)
 
-            if store.filter.isActive {
+            if store.filter.isActive || hideOptimized {
                 Button("Effacer les filtres") {
+                    hideOptimized = false
                     Task { await store.resetFilter() }
                 }
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Theme.blue)
             }
-
-            Button("Recharger la bibliothèque") {
-                Task { await store.reload() }
-            }
-            .font(.subheadline.weight(.semibold))
-            .foregroundStyle(Theme.blue)
         }
         .frame(maxWidth: .infinity)
         .padding(28)
@@ -563,15 +467,93 @@ struct CompressView: View {
         } else if store.replaceOriginals {
             showDeleteConfirmation = true
         } else {
-            Task { await store.startCompression(deleteOriginalsApproved: false) }
+            Task { await store.startCompression(deleteOriginalsApproved: false, items: displayedItems) }
         }
     }
 }
 
-private extension View {
-    func listRowChrome(_ insets: EdgeInsets = EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16)) -> some View {
-        listRowInsets(insets)
-            .listRowSeparator(.hidden)
-            .listRowBackground(Color.clear)
+private struct CompressGridTile: View {
+    let item: MediaItem
+    let estimate: CompressionEstimate
+    let job: CompressionJob?
+    let onTap: () -> Void
+
+    var body: some View {
+        Button(action: onTap) {
+            ZStack {
+                MediaThumbnail(identifier: item.id, targetSize: CGSize(width: 400, height: 400))
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 174)
+                    .clipped()
+
+                LinearGradient(
+                    colors: [.black.opacity(0.15), .clear, .black.opacity(0.62)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+
+                VStack {
+                    HStack {
+                        if item.isVideo {
+                            Image(systemName: "video.fill")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(.white.opacity(0.92))
+                                .shadow(color: .black.opacity(0.5), radius: 3)
+                        }
+                        Spacer()
+                        Image(systemName: "info")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 26, height: 26)
+                            .background(.black.opacity(0.45), in: Circle())
+                            .overlay(Circle().stroke(Color.white.opacity(0.18), lineWidth: 1))
+                    }
+                    .padding(10)
+
+                    Spacer()
+
+                    VStack(spacing: 5) {
+                        Text("\(item.byteCountLabel) → \(estimate.estimatedSizeLabel)")
+                            .font(.system(size: 11, weight: .semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 4)
+                            .background(.black.opacity(0.55), in: Capsule())
+
+                        if estimate.hasSavings {
+                            Text(estimate.savingsLabel)
+                                .font(.system(size: 11, weight: .bold))
+                                .monospacedDigit()
+                                .foregroundStyle(.white)
+                                .lineLimit(1)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 4)
+                                .background(Color(hex: 0x355C53).opacity(0.92), in: Capsule())
+                                .overlay(Capsule().stroke(Theme.green.opacity(0.35), lineWidth: 1))
+                        }
+                    }
+                    .padding(.bottom, 10)
+                }
+
+                if let job, case .compressing(let progress) = job.phase {
+                    ZStack {
+                        Color.black.opacity(0.55)
+                        ProgressView(value: progress)
+                            .progressViewStyle(.circular)
+                            .tint(Theme.green)
+                    }
+                }
+            }
+            .frame(height: 174)
+            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .stroke(Theme.stroke, lineWidth: 1)
+            )
+        }
+        .buttonStyle(.plain)
     }
 }

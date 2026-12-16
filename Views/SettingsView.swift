@@ -1,388 +1,211 @@
 import SwiftUI
+import UIKit
 
 struct SettingsView: View {
     var onClose: (() -> Void)? = nil
 
     @Environment(LibraryStore.self) private var store
 
-    @State private var showDuplicates = false
+    @State private var showClearConfirmation = false
+    @State private var didShuffle = false
+    @State private var didCopyID = false
 
     private var appVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.4.7"
     }
 
-    private var handledSummary: String {
-        switch store.handledCount {
-        case 0: "Aucun média masqué pour l'instant."
-        case 1: "1 média masqué après compression ou swipe."
-        default: "\(store.handledCount) médias masqués après compression ou swipe."
-        }
-    }
-
-    private var previewVideoEstimate: CompressionEstimate? {
-        guard let video = store.previewVideo else { return nil }
-        return store.estimate(for: video)
+    private var installID: String {
+        "hevcut-open-v\(appVersion)"
     }
 
     var body: some View {
-        @Bindable var store = store
-
         ZStack {
             Theme.background.ignoresSafeArea()
 
             ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
+                VStack(alignment: .leading, spacing: 18) {
                     header
-                    compressionPreview
-                    settingsSection("Sortie") {
-                        formatRow(.heic)
-                        Divider().overlay(Theme.stroke)
-                        formatRow(.avif)
-                        Divider().overlay(Theme.stroke)
-
-                        Toggle(isOn: $store.replaceOriginals) {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text("Supprimer les originaux après compression")
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(.white)
-                                Text("Vous confirmez toujours d'abord. Les originaux rejoignent Supprimés récemment.")
-                                    .font(.caption)
-                                    .foregroundStyle(Theme.secondaryText)
-                            }
-                        }
-                        .tint(Theme.blue)
-                        .padding(.vertical, 10)
-
-                        Divider().overlay(Theme.stroke)
-
-                        HStack {
-                            Text("Qualité d'image")
-                                .font(.subheadline)
-                                .foregroundStyle(Theme.secondaryText)
-                            Spacer()
-                            Text("\(Int(CompressionPreset.imageCompressionQuality(for: store.quality) * 100))%")
-                                .font(.caption.monospacedDigit().weight(.semibold))
-                                .foregroundStyle(.white)
-                        }
-                        .padding(.vertical, 10)
-                    }
-                    settingsSection("Outils") {
-                        Button {
-                            showDuplicates = true
-                        } label: {
-                            HStack(spacing: 12) {
-                                Image(systemName: "square.on.square")
-                                    .font(.system(size: 15, weight: .semibold))
-                                    .foregroundStyle(Theme.blue)
-                                    .frame(width: 24)
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text("Trouver les doublons")
-                                        .font(.subheadline.weight(.semibold))
-                                        .foregroundStyle(.white)
-                                    Text("Correspondances exactes SHA-256 et similarité Vision.")
-                                        .font(.caption)
-                                        .foregroundStyle(Theme.secondaryText)
-                                }
-                                Spacer()
-                                Image(systemName: "chevron.right")
-                                    .font(.caption.weight(.bold))
-                                    .foregroundStyle(Theme.secondaryText)
-                            }
-                            .padding(.vertical, 13)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    settingsSection("Médias traités") {
-                        Button {
-                            store.restoreHandledItems()
-                        } label: {
-                            HStack(spacing: 12) {
-                                Image(systemName: "arrow.clockwise")
-                                    .font(.system(size: 15, weight: .semibold))
-                                    .foregroundStyle(Theme.blue)
-                                    .frame(width: 24)
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text("Réafficher les médias traités")
-                                        .font(.subheadline.weight(.semibold))
-                                        .foregroundStyle(.white)
-                                    Text(handledSummary)
-                                    .font(.caption)
-                                    .foregroundStyle(Theme.secondaryText)
-                                }
-                                Spacer()
-                            }
-                            .padding(.vertical, 13)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(store.handledCount == 0)
-                    }
-                    settingsSection("Confidentialité") {
-                        infoRow(
-                            icon: "lock.shield",
-                            title: "100% sur l'appareil",
-                            subtitle: "Sans compte, sans analytics, sans envoi."
-                        )
-                        Divider().overlay(Theme.stroke)
-                        infoRow(
-                            icon: "photo",
-                            title: "Photothèque",
-                            subtitle: "L'accès en lecture-écriture n'enregistre que des copies vérifiées.",
-                        )
-                        Divider().overlay(Theme.stroke)
-                        Link(destination: URL(string: "https://github.com/Leboxis/hevc-open")!) {
-                            HStack(spacing: 12) {
-                                Image(systemName: "chevron.left.forwardslash.chevron.right")
-                                    .font(.system(size: 15, weight: .semibold))
-                                    .foregroundStyle(Theme.blue)
-                                    .frame(width: 24)
-                                Text("Code source")
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(.white)
-                                Spacer()
-                                Image(systemName: "arrow.up.right")
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(Theme.secondaryText)
-                            }
-                            .padding(.vertical, 13)
-                        }
-                    }
-                    settingsSection("À propos") {
-                        StatRow(title: "Version", value: appVersion)
-                        Divider().overlay(Theme.stroke)
-                        StatRow(title: "Moteur", value: "HEVC · HEIC · Vision")
-                    }
-
-                    Text("HEVCut Open est un projet open-source indépendant, sans lien avec HEVCut.")
-                        .font(.caption2)
-                        .foregroundStyle(Theme.tertiaryText)
-                        .padding(.horizontal, 4)
+                    troubleshootingCard
+                    widgetsCard
+                    macCard
+                    footer
                 }
-                .padding(20)
-                .padding(.bottom, 30)
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .padding(.bottom, 36)
             }
+            .scrollIndicators(.hidden)
         }
-        .fullScreenCover(isPresented: $showDuplicates) {
-            DuplicatesView()
+        .confirmationDialog(
+            "Effacer toutes les données locales ?",
+            isPresented: $showClearConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("Effacer toutes les données", role: .destructive) {
+                store.clearAllLocalData()
+                Task { await store.reload() }
+            }
+            Button("Annuler", role: .cancel) {}
+        } message: {
+            Text("Réinitialise le cache local, les filtres et l'historique des médias traités. Vos photos ne sont pas supprimées.")
         }
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                if let onClose {
-                    CircleIconButton(systemName: "chevron.left", size: 40, action: onClose)
-                }
-                Spacer()
+        VStack(alignment: .leading, spacing: 16) {
+            if let onClose {
+                CircleIconButton(systemName: "chevron.left", size: 40, action: onClose)
             }
 
-            Text("Réglages")
-                .font(.system(size: 34, weight: .bold))
+            Text("À propos de HEVCut")
+                .font(.system(size: 32, weight: .bold))
+                .tracking(-0.6)
                 .foregroundStyle(.white)
-
-            Text("Compression, sortie et confidentialité.")
-                .font(.subheadline)
-                .foregroundStyle(Theme.secondaryText)
         }
     }
 
-    private var compressionPreview: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                SectionLabel(title: "Compression")
-                Spacer()
-                Text("\(Int(store.quality * 100))%")
-                    .font(.caption.monospacedDigit().weight(.semibold))
-                    .foregroundStyle(Theme.secondaryText)
-            }
+    private var troubleshootingCard: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 12) {
+                Image(systemName: "wrench.and.screwdriver.fill")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(Theme.amber)
+                    .frame(width: 42, height: 42)
+                    .background(Color(hex: 0x3D3426), in: Circle())
 
-            if let video = store.previewVideo, let estimate = previewVideoEstimate {
-                HStack(spacing: 12) {
-                    MediaThumbnail(identifier: video.id, targetSize: CGSize(width: 220, height: 220))
-                        .frame(width: 76, height: 76)
-                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(video.originalFilename ?? "Vidéo")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.white)
-                            .lineLimit(1)
-
-                        Text(video.detailSubtitle)
-                            .font(.caption)
-                            .foregroundStyle(Theme.secondaryText)
-
-                        Text("\(video.byteCountLabel) → \(estimate.estimatedSizeLabel)")
-                            .font(.footnote.monospacedDigit())
-                            .foregroundStyle(.white)
-                            .contentTransition(.numericText())
-                    }
-
-                    Spacer(minLength: 6)
-
-                    Text(estimate.savingsLabel)
-                        .font(.caption.weight(.bold))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Dépannage")
+                        .font(.headline)
                         .foregroundStyle(.white)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 6)
-                        .background(Theme.blue, in: Capsule())
-                }
-                .animation(.snappy, value: store.quality)
-
-                Text("Plus grande vidéo de votre bibliothèque · l'estimation suit le curseur de qualité.")
-                    .font(.caption2)
-                    .foregroundStyle(Theme.tertiaryText)
-            } else {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Pas encore de vidéo dans votre bibliothèque.")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.white)
-                    Text("L'estimation de taille apparaîtra dès qu'une vidéo sera disponible.")
+                    Text("Corriger problèmes scan")
                         .font(.caption)
                         .foregroundStyle(Theme.secondaryText)
                 }
             }
 
-            VStack(spacing: 8) {
-                QualitySlider(
-                    value: Binding(
-                        get: { store.quality },
-                        set: { store.setQuality($0) }
-                    )
-                )
-                .disabled(store.isCompressing)
-
-                HStack {
-                    Text("Plus petit")
-                    Spacer()
-                    Text("Plus net")
-                }
-                .font(.caption2)
-                .foregroundStyle(Theme.tertiaryText)
-            }
-
-            presetChips
-                .disabled(store.isCompressing)
-
-            HStack(spacing: 6) {
-                featurePill("HEVC")
-                featurePill("10-bit HDR")
-                featurePill("Audio direct")
-            }
-        }
-        .padding(18)
-        .surfaceCard()
-    }
-
-    private var presetChips: some View {
-        HStack(spacing: 6) {
-            ForEach(CompressionPreset.all) { preset in
-                Button {
-                    store.selectPreset(preset)
-                } label: {
-                    Text(preset.shortName)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(store.preset.id == preset.id ? .white : Theme.secondaryText)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 7)
-                        .background(
-                            store.preset.id == preset.id ? Theme.blue : Color.white.opacity(0.07),
-                            in: Capsule()
-                        )
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(preset.name)
-            }
-
-            if store.isCustomQuality {
-                Text("Personnalisé")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(Theme.amber)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 6)
-                    .background(Theme.amber.opacity(0.12), in: Capsule())
-            }
-
-            Spacer(minLength: 0)
-        }
-    }
-
-    private func featurePill(_ text: String) -> some View {
-        Text(text)
-            .font(.system(size: 9, weight: .semibold))
-            .foregroundStyle(Theme.secondaryText)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 5)
-            .background(Color.white.opacity(0.05), in: Capsule())
-    }
-
-    @ViewBuilder
-    private func settingsSection<Content: View>(
-        _ title: String,
-        @ViewBuilder content: () -> Content
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            SectionLabel(title: title)
-            VStack(spacing: 0) {
-                content()
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 4)
-            .surfaceCard(cornerRadius: 20)
-        }
-    }
-
-    private func formatRow(_ format: ImageFormat) -> some View {
-        Button {
-            guard format.isAvailable else { return }
-            store.imageFormat = format
-        } label: {
-            HStack(spacing: 12) {
-                Image(systemName: format == .heic ? "photo" : "sparkles")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(format.isAvailable ? Theme.blue : Theme.tertiaryText)
-                    .frame(width: 24)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(format.displayName)
+            Button {
+                showClearConfirmation = true
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "arrow.counterclockwise")
+                        .font(.system(size: 14, weight: .semibold))
+                    Text("Effacer toutes les données")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(format.isAvailable ? .white : Theme.tertiaryText)
-                    if !format.isAvailable {
-                        Text("intégration libavif à venir")
-                            .font(.caption2)
-                            .foregroundStyle(Theme.tertiaryText)
-                    }
                 }
-                Spacer()
-                if store.imageFormat == format, format.isAvailable {
-                    Image(systemName: "checkmark")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(Theme.blue)
-                }
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity)
+                .frame(height: 48)
+                .background(Theme.coral, in: Capsule())
             }
-            .padding(.vertical, 13)
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+
+            Button {
+                store.reshuffleRandomOrder()
+                didShuffle = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                    didShuffle = false
+                }
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: didShuffle ? "checkmark" : "shuffle")
+                        .font(.system(size: 14, weight: .semibold))
+                    Text(didShuffle ? "Ordre mélangé" : "Réorganiser")
+                        .font(.subheadline.weight(.semibold))
+                }
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity)
+                .frame(height: 48)
+                .background(Theme.purple, in: Capsule())
+            }
+            .buttonStyle(.plain)
+
+            Text("Mélange l'ordre Aléatoire pour que votre bibliothèque apparaisse dans une nouvelle séquence.")
+                .font(.caption)
+                .foregroundStyle(Theme.secondaryText)
         }
-        .buttonStyle(.plain)
-        .disabled(!format.isAvailable)
+        .padding(16)
+        .surfaceCard(cornerRadius: 24)
     }
 
-    private func infoRow(icon: String, title: String, subtitle: String) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: icon)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(Theme.blue)
-                .frame(width: 24)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title)
-                    .font(.subheadline.weight(.semibold))
+    private var widgetsCard: some View {
+        HStack(alignment: .top, spacing: 14) {
+            Image(systemName: "square.grid.2x2")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(Theme.purple)
+                .frame(width: 42, height: 42)
+                .background(Theme.purple.opacity(0.22), in: Circle())
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Aperçus sur l'écran d'accueil")
+                    .font(.headline)
                     .foregroundStyle(.white)
-                Text(subtitle)
+                Text("Ajoutez HEVCut widgets pour suivre vos économies, la croissance de votre bibliothèque et l'activité de capture en un clin d'œil.")
                     .font(.caption)
                     .foregroundStyle(Theme.secondaryText)
             }
-            Spacer(minLength: 0)
         }
-        .padding(.vertical, 12)
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .surfaceCard(cornerRadius: 24)
+    }
+
+    private var macCard: some View {
+        Link(destination: URL(string: "https://github.com/Leboxis/hevc-open")!) {
+            HStack(alignment: .top, spacing: 14) {
+                Image(systemName: "laptopcomputer")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(Color(hex: 0x6BB2C8))
+                    .frame(width: 42, height: 42)
+                    .background(Color(hex: 0x263B42), in: Circle())
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("HEVCut sur Mac")
+                        .font(.headline)
+                        .foregroundStyle(.white)
+                    Text("Téléchargez la même app ou consultez le code source open-source.")
+                        .font(.caption)
+                        .foregroundStyle(Theme.secondaryText)
+                }
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .surfaceCard(cornerRadius: 24)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var footer: some View {
+        VStack(spacing: 8) {
+            Text("Fait avec 🤍")
+                .font(.footnote)
+                .foregroundStyle(Theme.secondaryText)
+
+            HStack(spacing: 6) {
+                Link("Politique de confidentialité", destination: URL(string: "https://github.com/Leboxis/hevc-open")!)
+                Text("·")
+                Link("Conditions d'utilisation", destination: URL(string: "https://github.com/Leboxis/hevc-open/blob/main/LICENSE")!)
+            }
+            .font(.caption.weight(.medium))
+            .foregroundStyle(Theme.blue.opacity(0.9))
+
+            Button {
+                UIPasteboard.general.string = installID
+                didCopyID = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                    didCopyID = false
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    Text(didCopyID ? "Copié" : installID)
+                        .font(.caption2.monospaced())
+                    Image(systemName: didCopyID ? "checkmark" : "doc.on.doc")
+                        .font(.system(size: 10))
+                }
+                .foregroundStyle(Theme.tertiaryText)
+            }
+            .buttonStyle(.plain)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.top, 12)
     }
 }

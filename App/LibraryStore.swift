@@ -61,6 +61,7 @@ final class LibraryStore {
     var isLoading = false
     var loadedCount = 0
     var scanTotal = 0
+    var lastSyncDate: Date?
     var errorMessage: String?
 
     var activeJobs: [String: CompressionJob] = [:]
@@ -282,8 +283,57 @@ final class LibraryStore {
         items = fetched
         isLoading = false
         isReloading = false
+        lastSyncDate = .now
         library.saveCachedItems(fetched)
         startBackgroundVideoEnrichment(for: fetched)
+    }
+
+    var photoCount: Int {
+        items.reduce(0) { $0 + ($1.isVideo ? 0 : 1) }
+    }
+
+    var videoCount: Int {
+        items.reduce(0) { $0 + ($1.isVideo ? 1 : 0) }
+    }
+
+    var availableDeviceStorageBytes: Int64 {
+        let homeURL = URL(fileURLWithPath: NSHomeDirectory())
+        if let values = try? homeURL.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]),
+           let capacity = values.volumeAvailableCapacityForImportantUsage {
+            return capacity
+        }
+        return 0
+    }
+
+    func reshuffleRandomOrder() {
+        sortSeed &+= 1
+        if sortOrder == .random {
+            sortOrder = .random
+        }
+    }
+
+    func clearAllLocalData() {
+        handledIdentifiers.removeAll()
+        duplicates.removeAll()
+        selectedDuplicateIDs.removeAll()
+        hasScannedDuplicates = false
+        filter = MediaFilter()
+        albumIdentifiers = nil
+        resetCompressionDefaults()
+    }
+
+    func deleteItems(identifiers: [String]) async {
+        guard !identifiers.isEmpty else { return }
+        let idSet = Set(identifiers)
+        do {
+            try await library.deleteAssets(identifiers: identifiers)
+            items.removeAll { idSet.contains($0.id) }
+            pendingDeleteOriginals.removeAll { idSet.contains($0.id) }
+            handledIdentifiers.subtract(idSet)
+            await reload(showLoadingOverlay: false)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
     }
 
     private func startBackgroundVideoEnrichment(for snapshot: [MediaItem]) {
