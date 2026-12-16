@@ -72,6 +72,7 @@ enum CompressionEvent: Sendable {
     case queueStarted(total: Int)
     case jobStarted(CompressionJob)
     case progress(assetIdentifier: String, fraction: Double)
+    case jobVerifying(assetIdentifier: String)
     case jobCompleted(CompressionJob)
     case jobFailed(CompressionJob)
     case queuePaused(PauseReason)

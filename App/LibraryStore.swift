@@ -408,6 +408,15 @@ final class LibraryStore {
                     currentJob = job
                 }
 
+            case .jobVerifying(let identifier):
+                guard var job = activeJobs[identifier] else { continue }
+                job.phase = .verifying
+                job.updatedAt = .now
+                activeJobs[identifier] = job
+                if currentJob?.id == job.id {
+                    currentJob = job
+                }
+
             case .jobCompleted(let job):
                 activeJobs[job.assetIdentifier] = job
                 if currentJob?.id == job.id {

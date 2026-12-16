@@ -14,6 +14,7 @@ struct VideoCompressionResult: Sendable {
 
 struct VideoCompressor: Sendable {
     private static let logger = Logger(subsystem: "com.leboxis.hevcutopen", category: "VideoCompressor")
+    private static let flushTimeout: DispatchTimeInterval = .seconds(60)
 
     func compress(
         sourceURL: URL,
@@ -243,6 +244,9 @@ struct VideoCompressor: Sendable {
                 }
             }
 
+            reader.cancelReading()
+            progress(1)
+
             videoInput.markAsFinished()
             for pipeline in audioPipelines {
                 pipeline.input.markAsFinished()
@@ -251,9 +255,14 @@ struct VideoCompressor: Sendable {
                 pipeline.input.markAsFinished()
             }
 
+            Self.logger.debug("Tracks drained, flushing the writer")
             let semaphore = DispatchSemaphore(value: 0)
             writer.finishWriting { semaphore.signal() }
-            semaphore.wait()
+            guard semaphore.wait(timeout: .now() + Self.flushTimeout) == .success else {
+                writer.cancelWriting()
+                Self.logger.error("finishWriting timed out")
+                throw CompressionFailure.encodingFailed("Writing the output file did not finish in time.")
+            }
 
             guard writer.status == .completed else {
                 throw CompressionFailure.encodingFailed(writer.error?.localizedDescription ?? "finishWriting")
@@ -263,7 +272,6 @@ struct VideoCompressor: Sendable {
             let outputBytes = (attributes[.size] as? NSNumber)?.int64Value ?? 0
             guard outputBytes > 0 else { throw CompressionFailure.outputMissing }
 
-            progress(1)
             logger.debug("Video compressed to \(outputBytes, privacy: .public) bytes")
             return VideoCompressionResult(outputByteCount: outputBytes, duration: duration)
         } catch {
