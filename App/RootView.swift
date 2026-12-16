@@ -89,6 +89,16 @@ struct RootView: View {
                     .transition(.opacity)
             }
         }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if screen != .home {
+                FloatingTabBar(current: screen) { next in
+                    screen = next
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.bottom, 4)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
         .animation(.easeInOut(duration: 0.18), value: screen)
     }
 }
