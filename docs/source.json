@@ -22,6 +22,14 @@
       "screenshots": [],
       "versions": [
         {
+          "version": "0.4.18",
+          "date": "2026-12-16",
+          "localizedDescription": "Écran Quoi de neuf à chaque update, interface traduite en anglais (0.4.18)",
+          "downloadURL": "https://github.com/Leboxis/hevc-open/releases/download/v0.4.18/HEVCutOpen.ipa",
+          "size": 887919,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "0.4.17",
           "date": "2026-12-16",
           "localizedDescription": "ci: nouvelle tentative de build",
