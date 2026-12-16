@@ -81,6 +81,7 @@ struct MediaItem: Identifiable, Hashable, Codable, Sendable {
     let hasAudio: Bool
     let coordinate: GeoCoordinate?
     let originalFilename: String?
+    let isLivePhoto: Bool
 
     init(
         id: String,
@@ -98,7 +99,8 @@ struct MediaItem: Identifiable, Hashable, Codable, Sendable {
         hdrFormat: HDRFormat? = nil,
         hasAudio: Bool = false,
         coordinate: GeoCoordinate? = nil,
-        originalFilename: String? = nil
+        originalFilename: String? = nil,
+        isLivePhoto: Bool = false
     ) {
         self.id = id
         self.kind = kind
@@ -116,6 +118,7 @@ struct MediaItem: Identifiable, Hashable, Codable, Sendable {
         self.hasAudio = hasAudio
         self.coordinate = coordinate
         self.originalFilename = originalFilename
+        self.isLivePhoto = isLivePhoto
     }
 
     var isVideo: Bool { kind == .video }
@@ -204,7 +207,8 @@ struct MediaItem: Identifiable, Hashable, Codable, Sendable {
             hdrFormat: hdrFormat,
             hasAudio: hasAudio,
             coordinate: coordinate,
-            originalFilename: originalFilename
+            originalFilename: originalFilename,
+            isLivePhoto: isLivePhoto
         )
     }
 
@@ -232,7 +236,8 @@ struct MediaItem: Identifiable, Hashable, Codable, Sendable {
             hdrFormat: hdrFormat ?? self.hdrFormat,
             hasAudio: hasAudio,
             coordinate: coordinate,
-            originalFilename: originalFilename
+            originalFilename: originalFilename,
+            isLivePhoto: isLivePhoto
         )
     }
 }
