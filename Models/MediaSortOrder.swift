@@ -12,12 +12,12 @@ enum MediaSortOrder: String, CaseIterable, Identifiable, Sendable {
 
     var label: String {
         switch self {
-        case .newest: "Newest first"
-        case .oldest: "Oldest first"
-        case .random: "Random"
-        case .largest: "Largest first"
-        case .lastModified: "Last modified"
-        case .biggestSavings: "Biggest savings"
+        case .newest: "Plus récents d'abord"
+        case .oldest: "Plus anciens d'abord"
+        case .random: "Aléatoire"
+        case .largest: "Plus gros d'abord"
+        case .lastModified: "Dernière modification"
+        case .biggestSavings: "Plus d'économies"
         }
     }
 
@@ -88,7 +88,7 @@ enum MediaTab: String, CaseIterable, Identifiable, Sendable {
 
     var title: String {
         switch self {
-        case .videos: "Videos"
+        case .videos: "Vidéos"
         case .photos: "Photos"
         }
     }

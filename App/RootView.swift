@@ -53,7 +53,7 @@ struct RootView: View {
             }
         }
         .alert(
-            "Something went wrong",
+            "Une erreur est survenue",
             isPresented: Binding(
                 get: { store.errorMessage != nil },
                 set: { newValue in

@@ -1,5 +1,6 @@
 import AVFoundation
 import Combine
+import MapKit
 import SwiftUI
 
 struct MediaDetailsSheet: View {
@@ -30,7 +31,7 @@ struct MediaDetailsSheet: View {
     }
 
     private var title: String {
-        item.isVideo ? "Video details" : "Photo details"
+        item.isVideo ? "Détails vidéo" : "Détails photo"
     }
 
     var body: some View {
@@ -75,19 +76,19 @@ struct MediaDetailsSheet: View {
             }
         }
         .confirmationDialog(
-            "Delete original?",
+            "Supprimer l'original ?",
             isPresented: $showDeleteConfirmation,
             titleVisibility: .visible
         ) {
-            Button("Delete original", role: .destructive) {
+            Button("Supprimer l'original", role: .destructive) {
                 Task {
                     await store.deleteOriginal(item)
                     dismiss()
                 }
             }
-            Button("Cancel", role: .cancel) {}
+            Button("Annuler", role: .cancel) {}
         } message: {
-            Text("The original moves to Recently Deleted for 30 days. Compressed copies are kept.")
+            Text("L'original rejoint Supprimés récemment pendant 30 jours. Les copies compressées sont conservées.")
         }
     }
 
@@ -159,15 +160,6 @@ struct MediaDetailsSheet: View {
     private var previewCard: some View {
         ZStack(alignment: .topLeading) {
             previewSurface
-
-            if item.isVideo {
-                Image(systemName: "video.fill")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 30, height: 30)
-                    .background(.black.opacity(0.35), in: Circle())
-                    .padding(12)
-            }
 
             if item.isVideo {
                 VStack {
@@ -242,11 +234,11 @@ struct MediaDetailsSheet: View {
                     .frame(height: 4)
 
                 Capsule()
-                    .fill(Color.white)
+                    .fill(Theme.green)
                     .frame(width: max(4, width * fraction), height: 4)
 
-                Capsule()
-                    .fill(Color.white)
+                Circle()
+                    .fill(.white)
                     .frame(width: 14, height: 14)
                     .offset(x: min(max(width * fraction - 7, 0), max(width - 14, 0)))
             }
@@ -287,7 +279,7 @@ struct MediaDetailsSheet: View {
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(Theme.green)
 
-                Text("Save \(estimate.savingsPercent)%")
+                Text("Économisez \(estimate.savingsPercent)%")
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(Theme.green)
             }
@@ -309,7 +301,7 @@ struct MediaDetailsSheet: View {
 
             infoRow(
                 icon: "doc",
-                value: item.originalFilename ?? (item.isVideo ? "Video" : "Photo"),
+                value: item.originalFilename ?? (item.isVideo ? "Vidéo" : "Photo"),
                 trailing: item.byteCountLabel
             )
             separator
@@ -358,30 +350,28 @@ struct MediaDetailsSheet: View {
     }
 
     private func locationCard(_ coordinate: GeoCoordinate) -> some View {
-        ZStack {
+        let region = MKCoordinateRegion(
+            center: CLLocationCoordinate2D(latitude: coordinate.latitude, longitude: coordinate.longitude),
+            span: MKCoordinateSpan(latitudeDelta: 0.008, longitudeDelta: 0.008)
+        )
+
+        return ZStack {
+            Map(initialPosition: MapCameraPosition.region(region)) {
+                Marker(
+                    coordinate: CLLocationCoordinate2D(
+                        latitude: coordinate.latitude,
+                        longitude: coordinate.longitude
+                    )
+                )
+            }
+            .mapStyle(.standard)
+            .allowsHitTesting(false)
+
             LinearGradient(
-                colors: [Color(hex: 0x1B2A36), Color(hex: 0x0D151B)],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
+                colors: [.black.opacity(0.25), .black.opacity(0.55)],
+                startPoint: .top,
+                endPoint: .bottom
             )
-
-            Capsule()
-                .fill(Color.white.opacity(0.06))
-                .frame(width: 280, height: 10)
-                .rotationEffect(.degrees(-18))
-                .offset(x: -30, y: -20)
-
-            Capsule()
-                .fill(Color.white.opacity(0.05))
-                .frame(width: 240, height: 8)
-                .rotationEffect(.degrees(24))
-                .offset(x: 40, y: 24)
-
-            Circle()
-                .fill(Theme.blue)
-                .frame(width: 14, height: 14)
-                .overlay(Circle().stroke(.white, lineWidth: 3))
-                .shadow(color: .black.opacity(0.45), radius: 8, y: 2)
 
             VStack {
                 Spacer()
@@ -389,6 +379,7 @@ struct MediaDetailsSheet: View {
                     Spacer()
                     Text(coordinateLabel(coordinate))
                         .font(.system(size: 12, weight: .semibold))
+                        .monospacedDigit()
                         .foregroundStyle(.white)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 8)
@@ -413,7 +404,7 @@ struct MediaDetailsSheet: View {
                 HStack(spacing: 8) {
                     Image(systemName: "bookmark.fill")
                         .font(.system(size: 15, weight: .semibold))
-                    Text("Keep")
+                    Text("Garder")
                         .font(.system(size: 17, weight: .semibold))
                 }
                 .foregroundStyle(.white)
@@ -429,7 +420,7 @@ struct MediaDetailsSheet: View {
                 HStack(spacing: 8) {
                     Image(systemName: "arrow.down.to.line")
                         .font(.system(size: 15, weight: .semibold))
-                    Text("Compress")
+                    Text("Compresser")
                         .font(.system(size: 17, weight: .semibold))
                 }
                 .foregroundStyle(.white)
@@ -451,7 +442,7 @@ struct MediaDetailsSheet: View {
     }
 
     private var dimensionsLabel: String {
-        guard item.pixelWidth > 0, item.pixelHeight > 0 else { return "Unknown" }
+        guard item.pixelWidth > 0, item.pixelHeight > 0 else { return "Inconnue" }
         return "\(item.pixelWidth) × \(item.pixelHeight)"
     }
 
@@ -511,7 +502,7 @@ struct MediaDetailsSheet: View {
     }
 
     @MainActor
-    private func refreshPlayback() {
+    private func refreshPlayback() async {
         guard let player else { return }
         isPlaying = player.rate > 0
         guard !isScrubbing else { return }

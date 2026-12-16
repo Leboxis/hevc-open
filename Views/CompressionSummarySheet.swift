@@ -14,7 +14,7 @@ struct CompressionSummarySheet: View {
         store.failedJobs.compactMap { job in
             guard case .failed(let failure) = job.phase else { return nil }
             let name = store.items.first { $0.id == job.assetIdentifier }?.originalFilename
-                ?? (job.kind == .video ? "Video" : "Photo")
+                ?? (job.kind == .video ? "Vidéo" : "Photo")
             return FailureEntry(
                 id: job.assetIdentifier,
                 name: name,
@@ -25,8 +25,8 @@ struct CompressionSummarySheet: View {
 
     private var deleteButtonTitle: String {
         pendingCount == 1
-            ? "Delete original video"
-            : "Delete \(pendingCount) original videos"
+            ? "Supprimer la vidéo d'origine"
+            : "Supprimer les \(pendingCount) vidéos d'origine"
     }
 
     var body: some View {
@@ -36,22 +36,22 @@ struct CompressionSummarySheet: View {
                 .foregroundStyle(stats.completedCount > 0 ? Theme.green : Theme.amber)
 
             VStack(spacing: 6) {
-                Text(stats.completedCount > 0 ? "Compression complete" : "Nothing was compressed")
+                Text(stats.completedCount > 0 ? "Compression terminée" : "Rien n'a été compressé")
                     .font(.title3.weight(.semibold))
                     .foregroundStyle(.white)
 
-                Text(stats.savedBytes.formatted(.byteCount(style: .file)) + " saved")
+                Text(stats.savedBytes.formatted(.byteCount(style: .file)) + " économisés")
                     .font(.system(size: 34, weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(stats.savedBytes > 0 ? Theme.green : Theme.secondaryText)
             }
 
             VStack(spacing: 0) {
-                StatRow(title: "Files compressed", value: "\(stats.completedCount)")
+                StatRow(title: "Fichiers compressés", value: "\(stats.completedCount)")
                 Divider().overlay(Theme.stroke)
-                StatRow(title: "Failed", value: "\(stats.failedCount)", valueColor: stats.failedCount > 0 ? Theme.red : .white)
+                StatRow(title: "Échecs", value: "\(stats.failedCount)", valueColor: stats.failedCount > 0 ? Theme.red : .white)
                 Divider().overlay(Theme.stroke)
-                StatRow(title: "Cancelled", value: "\(stats.cancelledCount)")
+                StatRow(title: "Annulés", value: "\(stats.cancelledCount)")
             }
             .padding(.horizontal, 16)
             .surfaceCard(cornerRadius: 20)
@@ -99,7 +99,7 @@ struct CompressionSummarySheet: View {
                         store.dismissPendingDeleteOriginals()
                         dismiss()
                     } label: {
-                        Text(pendingCount == 1 ? "Keep original" : "Keep originals")
+                        Text(pendingCount == 1 ? "Conserver l'original" : "Conserver les originaux")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(Theme.secondaryText)
                             .frame(maxWidth: .infinity)
@@ -110,7 +110,7 @@ struct CompressionSummarySheet: View {
                     Button {
                         dismiss()
                     } label: {
-                        Text("Done")
+                        Text("Terminé")
                             .font(.headline)
                             .foregroundStyle(.white)
                             .frame(maxWidth: .infinity)

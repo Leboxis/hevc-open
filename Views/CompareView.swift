@@ -28,17 +28,17 @@ struct CompareView: View {
             }
         }
         .confirmationDialog(
-            "Mark every item for deletion?",
+            "Tout marquer pour suppression ?",
             isPresented: $showTrashConfirmation,
             titleVisibility: .visible
         ) {
-            Button("Mark all \(items.count) items", role: .destructive) {
+            Button("Marquer les \(items.count) éléments", role: .destructive) {
                 store.selectedDuplicateIDs.formUnion(items.map(\.id))
                 withAnimation(.easeInOut(duration: 0.25)) {
                     index = items.count
                 }
             }
-            Button("Cancel", role: .cancel) {}
+            Button("Annuler", role: .cancel) {}
         }
     }
 
@@ -79,7 +79,7 @@ struct CompareView: View {
 
             Spacer(minLength: 6)
 
-            Text("Swipe left to delete · right to keep")
+            Text("Glissez à gauche pour supprimer · à droite pour garder")
                 .font(.caption)
                 .foregroundStyle(Theme.secondaryText)
                 .padding(.bottom, 14)
@@ -114,11 +114,11 @@ struct CompareView: View {
                 .gesture(dragGesture)
                 .overlay {
                     if dragOffset.width < -40 {
-                        stamp("DELETE", color: Theme.red)
+                        stamp("SUPPRIMER", color: Theme.red)
                             .rotationEffect(.degrees(8))
                             .offset(x: -48, y: -60)
                     } else if dragOffset.width > 40 {
-                        stamp("KEEP", color: Theme.green)
+                        stamp("GARDER", color: Theme.green)
                             .rotationEffect(.degrees(-8))
                             .offset(x: 48, y: -60)
                     }
@@ -264,11 +264,11 @@ struct CompareView: View {
                 .font(.system(size: 50, weight: .light))
                 .foregroundStyle(Theme.green)
 
-            Text("Review complete")
+            Text("Révision terminée")
                 .font(.title2.weight(.semibold))
                 .foregroundStyle(.white)
 
-            Text("Your choices are reflected in the selection. Nothing is deleted until you confirm in Duplicates.")
+            Text("Vos choix sont reportés dans la sélection. Rien n'est supprimé avant confirmation dans Doublons.")
                 .font(.subheadline)
                 .foregroundStyle(Theme.secondaryText)
                 .multilineTextAlignment(.center)
@@ -277,7 +277,7 @@ struct CompareView: View {
             Button {
                 dismiss()
             } label: {
-                Text("Done")
+                Text("Terminé")
                     .font(.headline)
                     .foregroundStyle(.white)
                     .frame(width: 220, height: 52)

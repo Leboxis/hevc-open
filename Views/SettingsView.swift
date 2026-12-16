@@ -21,7 +21,7 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: 24) {
                     header
                     compressionPreview
-                    settingsSection("Output") {
+                    settingsSection("Sortie") {
                         formatRow(.heic)
                         Divider().overlay(Theme.stroke)
                         formatRow(.avif)
@@ -29,10 +29,10 @@ struct SettingsView: View {
 
                         Toggle(isOn: $store.replaceOriginals) {
                             VStack(alignment: .leading, spacing: 3) {
-                                Text("Delete originals after compression")
+                                Text("Supprimer les originaux après compression")
                                     .font(.subheadline.weight(.semibold))
                                     .foregroundStyle(.white)
-                                Text("You always confirm first. Originals go to Recently Deleted.")
+                                Text("Vous confirmez toujours d'abord. Les originaux rejoignent Supprimés récemment.")
                                     .font(.caption)
                                     .foregroundStyle(Theme.secondaryText)
                             }
@@ -43,7 +43,7 @@ struct SettingsView: View {
                         Divider().overlay(Theme.stroke)
 
                         HStack {
-                            Text("Image quality")
+                            Text("Qualité d'image")
                                 .font(.subheadline)
                                 .foregroundStyle(Theme.secondaryText)
                             Spacer()
@@ -53,7 +53,7 @@ struct SettingsView: View {
                         }
                         .padding(.vertical, 10)
                     }
-                    settingsSection("Tools") {
+                    settingsSection("Outils") {
                         Button {
                             showDuplicates = true
                         } label: {
@@ -63,10 +63,10 @@ struct SettingsView: View {
                                     .foregroundStyle(Theme.blue)
                                     .frame(width: 24)
                                 VStack(alignment: .leading, spacing: 3) {
-                                    Text("Find duplicates")
+                                    Text("Trouver les doublons")
                                         .font(.subheadline.weight(.semibold))
                                         .foregroundStyle(.white)
-                                    Text("SHA-256 exact matches and Vision similarity.")
+                                    Text("Correspondances exactes SHA-256 et similarité Vision.")
                                         .font(.caption)
                                         .foregroundStyle(Theme.secondaryText)
                                 }
@@ -80,17 +80,17 @@ struct SettingsView: View {
                         }
                         .buttonStyle(.plain)
                     }
-                    settingsSection("Privacy") {
+                    settingsSection("Confidentialité") {
                         infoRow(
                             icon: "lock.shield",
-                            title: "100% on-device",
-                            subtitle: "No account, no analytics, no upload."
+                            title: "100% sur l'appareil",
+                            subtitle: "Sans compte, sans analytics, sans envoi."
                         )
                         Divider().overlay(Theme.stroke)
                         infoRow(
                             icon: "photo",
-                            title: "Photo library",
-                            subtitle: "Read-write access saves verified copies only."
+                            title: "Photothèque",
+                            subtitle: "L'accès en lecture-écriture n'enregistre que des copies vérifiées.",
                         )
                         Divider().overlay(Theme.stroke)
                         Link(destination: URL(string: "https://github.com/Leboxis/hevc-open")!) {
@@ -99,7 +99,7 @@ struct SettingsView: View {
                                     .font(.system(size: 15, weight: .semibold))
                                     .foregroundStyle(Theme.blue)
                                     .frame(width: 24)
-                                Text("Source code")
+                                Text("Code source")
                                     .font(.subheadline.weight(.semibold))
                                     .foregroundStyle(.white)
                                 Spacer()
@@ -110,13 +110,13 @@ struct SettingsView: View {
                             .padding(.vertical, 13)
                         }
                     }
-                    settingsSection("About") {
-                        StatRow(title: "Version", value: "0.3.1")
+                    settingsSection("À propos") {
+                        StatRow(title: "Version", value: "0.4.2")
                         Divider().overlay(Theme.stroke)
-                        StatRow(title: "Engine", value: "HEVC · HEIC · Vision")
+                        StatRow(title: "Moteur", value: "HEVC · HEIC · Vision")
                     }
 
-                    Text("HEVCut Open is an independent open-source project, not affiliated with HEVCut.")
+                    Text("HEVCut Open est un projet open-source indépendant, sans lien avec HEVCut.")
                         .font(.caption2)
                         .foregroundStyle(Theme.tertiaryText)
                         .padding(.horizontal, 4)
@@ -141,11 +141,11 @@ struct SettingsView: View {
                 Spacer()
             }
 
-            Text("Settings")
+            Text("Réglages")
                 .font(.system(size: 34, weight: .bold))
                 .foregroundStyle(.white)
 
-            Text("Compression, output and privacy.")
+            Text("Compression, sortie et confidentialité.")
                 .font(.subheadline)
                 .foregroundStyle(Theme.secondaryText)
         }
@@ -168,7 +168,7 @@ struct SettingsView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
 
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(video.originalFilename ?? "Video")
+                        Text(video.originalFilename ?? "Vidéo")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(.white)
                             .lineLimit(1)
@@ -194,15 +194,15 @@ struct SettingsView: View {
                 }
                 .animation(.snappy, value: store.quality)
 
-                Text("Largest video in your library · the estimate follows the quality slider.")
+                Text("Plus grande vidéo de votre bibliothèque · l'estimation suit le curseur de qualité.")
                     .font(.caption2)
                     .foregroundStyle(Theme.tertiaryText)
             } else {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("No video in your library yet.")
+                    Text("Pas encore de vidéo dans votre bibliothèque.")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.white)
-                    Text("The live size estimate appears here as soon as a video is available.")
+                    Text("L'estimation de taille apparaîtra dès qu'une vidéo sera disponible.")
                         .font(.caption)
                         .foregroundStyle(Theme.secondaryText)
                 }
@@ -218,9 +218,9 @@ struct SettingsView: View {
                 .disabled(store.isCompressing)
 
                 HStack {
-                    Text("Smaller")
+                    Text("Plus petit")
                     Spacer()
-                    Text("Sharper")
+                    Text("Plus net")
                 }
                 .font(.caption2)
                 .foregroundStyle(Theme.tertiaryText)
@@ -232,7 +232,7 @@ struct SettingsView: View {
             HStack(spacing: 6) {
                 featurePill("HEVC")
                 featurePill("10-bit HDR")
-                featurePill("Audio passthrough")
+                featurePill("Audio direct")
             }
         }
         .padding(18)
@@ -260,7 +260,7 @@ struct SettingsView: View {
             }
 
             if store.isCustomQuality {
-                Text("Custom")
+                Text("Personnalisé")
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(Theme.amber)
                     .padding(.horizontal, 8)
@@ -312,7 +312,7 @@ struct SettingsView: View {
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(format.isAvailable ? .white : Theme.tertiaryText)
                     if !format.isAvailable {
-                        Text("libavif integration pending")
+                        Text("intégration libavif à venir")
                             .font(.caption2)
                             .foregroundStyle(Theme.tertiaryText)
                     }

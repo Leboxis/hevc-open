@@ -6,8 +6,8 @@ enum DuplicateKind: String, Sendable, Codable {
 
     var displayName: String {
         switch self {
-        case .exact: "Exact duplicates"
-        case .similar: "Similar media"
+        case .exact: "Copies identiques"
+        case .similar: "Éléments similaires"
         }
     }
 }
@@ -39,6 +39,9 @@ struct DuplicateGroup: Identifiable, Hashable, Sendable {
     }
 
     var title: String {
-        "\(items.count) \(kind == .exact ? "identical files" : "similar items")"
+        switch kind {
+        case .exact: "\(items.count) copies identiques"
+        case .similar: "\(items.count) éléments similaires"
+        }
     }
 }

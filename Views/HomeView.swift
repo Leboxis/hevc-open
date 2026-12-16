@@ -86,16 +86,19 @@ struct HomeView: View {
 
             Spacer(minLength: 6)
 
-            CircleIconButton(systemName: "bell.fill", size: 34, foreground: Theme.red) {
-                store.showSummary = true
+            CircleIconButton(systemName: "trash.fill", size: 34, fill: Theme.red) {
+                showDuplicates = true
             }
-            CircleIconButton(systemName: "archivebox.fill", size: 34) {
-                showSettings = true
+            CircleIconButton(systemName: "car.fill", size: 34, fill: Theme.orange) {
+                store.filter = MediaFilter()
+                store.filter.category = .screenshot
+                store.albumIdentifiers = nil
+                onOpenCompress()
             }
-            CircleIconButton(systemName: "checkmark.seal.fill", size: 34, foreground: Theme.green) {
-                store.showSummary = true
+            CircleIconButton(systemName: "checkmark", size: 34, fill: Theme.green) {
+                onOpenCompress()
             }
-            CircleIconButton(systemName: "gearshape.fill", size: 34) {
+            CircleIconButton(systemName: "gearshape.fill", size: 34, fill: Theme.gray) {
                 showSettings = true
             }
         }
@@ -106,20 +109,20 @@ struct HomeView: View {
         Button(action: onOpenCompress) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 9) {
-                    Image(systemName: "arrow.down.circle.fill")
+                    Image(systemName: "arrow.down.doc.fill")
                         .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(Theme.green)
+                        .foregroundStyle(Theme.blue)
 
-                    Text("Compress")
+                    Text("Compresser")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.white)
 
                     Spacer(minLength: 6)
 
-                    if store.stats.savedBytes > 0 {
-                        Text("Saved \(bytes(store.stats.savedBytes))")
+                    if store.lifetimeSavedBytes > 0 {
+                        Text("Économisé \(bytes(store.lifetimeSavedBytes))")
                             .font(.caption)
-                            .foregroundStyle(Theme.secondaryText)
+                            .foregroundStyle(Theme.green)
                     }
                 }
 
@@ -131,16 +134,16 @@ struct HomeView: View {
                     .minimumScaleFactor(0.55)
                     .contentTransition(.numericText())
 
-                Text("Smaller library, same photos and videos.")
+                Text("Bibliothèque plus petite, mêmes photos et vidéos")
                     .font(.caption)
                     .foregroundStyle(Theme.secondaryText)
 
                 savingsBar
 
                 HStack {
-                    Text("After \(bytes(afterBytes))")
+                    Text("Après \(bytes(afterBytes))")
                     Spacer()
-                    Text("Today \(bytes(librarySummary.totalBytes))")
+                    Text("Aujourd'hui \(bytes(librarySummary.totalBytes))")
                 }
                 .font(.caption2.weight(.medium))
                 .foregroundStyle(Theme.tertiaryText)
@@ -173,7 +176,7 @@ struct HomeView: View {
                 Capsule()
                     .fill(
                         LinearGradient(
-                            colors: [Theme.green, Theme.blue],
+                            colors: [Theme.blue, Theme.green],
                             startPoint: .leading,
                             endPoint: .trailing
                         )
@@ -207,7 +210,7 @@ struct HomeView: View {
                         Image(systemName: "square.on.square")
                             .font(.system(size: 14, weight: .semibold))
                             .foregroundStyle(Theme.blue)
-                        Text("Duplicates")
+                        Text("Doublons")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(.white)
                     }
@@ -219,8 +222,8 @@ struct HomeView: View {
 
                     Text(
                         store.hasScannedDuplicates
-                            ? "\(store.duplicates.count) groups"
-                            : "Tap to scan"
+                            ? "\(store.duplicates.count) groupes"
+                            : "Lancez un scan"
                     )
                     .font(.caption)
                     .foregroundStyle(Theme.secondaryText)
@@ -262,17 +265,17 @@ struct HomeView: View {
                     Image(systemName: "shippingbox.fill")
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(Theme.amber)
-                    Text("Clutter")
+                    Text("Encombrement")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.white)
                     Spacer(minLength: 6)
-                    Text("\(screenshots.count) items")
+                    Text("\(screenshots.count) éléments")
                         .font(.caption)
                         .foregroundStyle(Theme.secondaryText)
                 }
 
                 if screenshots.isEmpty {
-                    Text("No screenshots in your library.")
+                    Text("Aucune capture d'écran dans votre bibliothèque.")
                         .font(.caption)
                         .foregroundStyle(Theme.secondaryText)
                 } else {
@@ -309,7 +312,7 @@ struct HomeView: View {
                         Image(systemName: "hand.draw.fill")
                             .font(.system(size: 14, weight: .semibold))
                             .foregroundStyle(Theme.blue)
-                        Text("Review")
+                        Text("À revoir")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(.white)
                     }
@@ -319,7 +322,7 @@ struct HomeView: View {
                         .monospacedDigit()
                         .foregroundStyle(.white)
 
-                    Text("Still worth compressing")
+                    Text("Encore rentables à compresser")
                         .font(.caption)
                         .foregroundStyle(Theme.secondaryText)
                 }
@@ -348,14 +351,14 @@ struct HomeView: View {
                 Image(systemName: "bubble.left.and.bubble.right.fill")
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(Theme.green)
-                Text("Contact us")
+                Text("Nous contacter")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.white)
                 Spacer(minLength: 0)
             }
 
             HStack(alignment: .bottom, spacing: 10) {
-                Text("Found a bug? Missing something?")
+                Text("Un bug ? Il manque quelque chose ?")
                     .font(.caption)
                     .foregroundStyle(Theme.secondaryText)
                     .padding(.horizontal, 12)
@@ -374,7 +377,7 @@ struct HomeView: View {
                 } label: {
                     HStack(spacing: 7) {
                         Image(systemName: "bubble.left.fill")
-                        Text("Message")
+                        Text("Écrire")
                     }
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(.white)
@@ -425,9 +428,9 @@ struct HomeView: View {
 
     private var loadingLabel: String {
         if store.scanTotal > 0 {
-            return "Reading your library… \(store.loadedCount)/\(store.scanTotal)"
+            return "Lecture de votre bibliothèque… \(store.loadedCount)/\(store.scanTotal)"
         }
-        return "Reading your library…"
+        return "Lecture de votre bibliothèque…"
     }
 
     private func bytes(_ value: Int64) -> String {

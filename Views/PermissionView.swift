@@ -23,15 +23,15 @@ struct PermissionView: View {
                     .overlay(Circle().stroke(Theme.stroke, lineWidth: 1))
 
                 VStack(spacing: 10) {
-                    Text(isDenied ? "Photo access is off" : "Your library, lighter.")
+                    Text(isDenied ? "L'accès aux photos est désactivé" : "Votre bibliothèque, plus légère.")
                         .font(.system(size: 28, weight: .bold))
                         .foregroundStyle(.white)
                         .multilineTextAlignment(.center)
 
                     Text(
                         isDenied
-                            ? "Open Settings and allow HEVCut Open to read your photo library."
-                            : "HEVCut Open reads your library on this iPhone, estimates what can be saved, then compresses HEVC videos and HEIC photos."
+                            ? "Ouvrez Réglages et autorisez HEVCut Open à lire votre photothèque."
+                            : "HEVCut Open lit votre bibliothèque sur cet iPhone, estime ce qui peut être économisé, puis compresse les vidéos HEVC et les photos HEIC."
                     )
                     .font(.subheadline)
                     .foregroundStyle(Theme.secondaryText)
@@ -40,9 +40,9 @@ struct PermissionView: View {
                 }
 
                 VStack(alignment: .leading, spacing: 12) {
-                    feature(icon: "lock.shield", text: "Nothing leaves this iPhone")
-                    feature(icon: "sparkles", text: "HDR, metadata and audio preserved")
-                    feature(icon: "arrow.down.circle", text: "Originals only removed after confirmation")
+                    feature(icon: "lock.shield", text: "Rien ne quitte cet iPhone")
+                    feature(icon: "sparkles", text: "HDR, métadonnées et audio préservés")
+                    feature(icon: "arrow.down.circle", text: "Originaux supprimés seulement après confirmation")
                 }
                 .padding(20)
                 .surfaceCard(cornerRadius: 22)
@@ -68,7 +68,7 @@ struct PermissionView: View {
                         } else {
                             Image(systemName: isDenied ? "gearshape.fill" : "checkmark.circle.fill")
                         }
-                        Text(isDenied ? "Open Settings" : "Allow photo access")
+                        Text(isDenied ? "Ouvrir Réglages" : "Autoriser l'accès aux photos")
                     }
                     .font(.headline)
                     .foregroundStyle(.white)
@@ -79,7 +79,7 @@ struct PermissionView: View {
                 .buttonStyle(.plain)
                 .disabled(isRequesting)
 
-                Text("No account · No analytics · No server")
+                Text("Sans compte · Sans analytics · Sans serveur")
                     .font(.caption)
                     .foregroundStyle(Theme.tertiaryText)
             }

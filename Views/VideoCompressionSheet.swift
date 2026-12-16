@@ -26,7 +26,7 @@ struct VideoCompressionSheet: View {
                     }
                 }
                 ToolbarItem(placement: .principal) {
-                    Text("Video compression")
+                    Text("Compression vidéo")
                         .font(.headline)
                         .foregroundStyle(.white)
                 }
@@ -43,7 +43,7 @@ struct VideoCompressionSheet: View {
     }
 
     private var levelPicker: some View {
-        Picker("Level", selection: levelBinding) {
+        Picker("Niveau", selection: levelBinding) {
             ForEach(CompressionLevel.allCases) { level in
                 Text(level.title).tag(level)
             }
@@ -53,15 +53,15 @@ struct VideoCompressionSheet: View {
 
     private var parametersCard: some View {
         VStack(spacing: 0) {
-            StatRow(title: "Quality", value: settings.level.videoQualityLabel)
+            StatRow(title: "Qualité", value: settings.level.videoQualityLabel)
             divider
-            StatRow(title: "Resolution", value: settings.resolutionLabel)
+            StatRow(title: "Résolution", value: settings.resolutionLabel)
             divider
-            StatRow(title: "Frame rate", value: settings.frameRateLabel)
+            StatRow(title: "Cadence", value: settings.frameRateLabel)
             divider
 
             HStack {
-                Text("Keep original resolution")
+                Text("Conserver la résolution d'origine")
                     .font(.subheadline)
                     .foregroundStyle(.white)
                 Spacer(minLength: 12)
@@ -77,7 +77,7 @@ struct VideoCompressionSheet: View {
     }
 
     private var footer: some View {
-        Text("Applies to all videos.")
+        Text("S'applique à toutes les vidéos.")
             .font(.caption)
             .foregroundStyle(Theme.tertiaryText)
     }

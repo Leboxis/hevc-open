@@ -9,9 +9,9 @@ enum MediaTypeFilter: String, CaseIterable, Identifiable, Codable, Sendable {
 
     var label: String {
         switch self {
-        case .all: "All media"
+        case .all: "Tous les médias"
         case .photos: "Photos"
-        case .videos: "Videos"
+        case .videos: "Vidéos"
         }
     }
 
@@ -34,10 +34,10 @@ enum MediaDateWindow: String, CaseIterable, Identifiable, Codable, Sendable {
 
     var label: String {
         switch self {
-        case .any: "Any date"
-        case .week: "Last 7 days"
-        case .month: "Last 30 days"
-        case .year: "Last year"
+        case .any: "Toutes les dates"
+        case .week: "7 derniers jours"
+        case .month: "30 derniers jours"
+        case .year: "L'année dernière"
         }
     }
 
@@ -64,9 +64,9 @@ enum MediaCategory: String, CaseIterable, Identifiable, Codable, Sendable {
 
     var label: String {
         switch self {
-        case .any: "Any category"
+        case .any: "Toutes les catégories"
         case .livePhoto: "Live Photos"
-        case .screenshot: "Screenshots"
+        case .screenshot: "Captures d'écran"
         case .panorama: "Panoramas"
         }
     }
@@ -90,9 +90,9 @@ enum MediaExclusion: String, CaseIterable, Identifiable, Codable, Sendable {
 
     var label: String {
         switch self {
-        case .none: "Nothing"
-        case .favorites: "Favourites"
-        case .inCloud: "iCloud only"
+        case .none: "Rien"
+        case .favorites: "Favoris"
+        case .inCloud: "iCloud uniquement"
         }
     }
 }

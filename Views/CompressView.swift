@@ -83,16 +83,16 @@ struct CompressView: View {
             CompressionSummarySheet(stats: store.stats)
         }
         .confirmationDialog(
-            "Delete originals after compression?",
+            "Supprimer les originaux après compression ?",
             isPresented: $showDeleteConfirmation,
             titleVisibility: .visible
         ) {
-            Button("Compress and delete originals", role: .destructive) {
+            Button("Compresser et supprimer les originaux", role: .destructive) {
                 Task { await store.startCompression(deleteOriginalsApproved: true) }
             }
-            Button("Cancel", role: .cancel) {}
+            Button("Annuler", role: .cancel) {}
         } message: {
-            Text("Each compressed copy is verified and saved first. Originals then go to Recently Deleted.")
+            Text("Chaque copie compressée est d'abord vérifiée et enregistrée. Les originaux rejoignent ensuite Supprimés récemment.")
         }
         .task {
             if store.items.isEmpty, store.authorization.canReadLibrary {
@@ -160,8 +160,8 @@ struct CompressView: View {
 
     @ViewBuilder
     private var sortMenu: some View {
-        Section("Sort") {
-            Picker("Sort", selection: sortBinding) {
+        Section("Trier") {
+            Picker("Trier", selection: sortBinding) {
                 ForEach(MediaSortOrder.allCases) { order in
                     Label(order.label, systemImage: order.icon).tag(order)
                 }
@@ -181,8 +181,8 @@ struct CompressView: View {
             .pickerStyle(.inline)
         }
 
-        Section("Filters") {
-            Toggle("Hide optimized", isOn: excludeOptimizedBinding)
+        Section("Filtres") {
+            Toggle("Masquer les optimisés", isOn: excludeOptimizedBinding)
 
             Menu {
                 Picker("Date", selection: dateBinding) {
@@ -196,21 +196,21 @@ struct CompressView: View {
             }
 
             Menu {
-                Picker("Category", selection: categoryBinding) {
+                Picker("Catégorie", selection: categoryBinding) {
                     ForEach(MediaCategory.allCases) { category in
                         Label(category.label, systemImage: category.icon).tag(category)
                     }
                 }
                 .pickerStyle(.inline)
             } label: {
-                Label("Category", systemImage: "square.stack")
+                Label("Catégorie", systemImage: "square.stack")
             }
 
             Menu {
                 Button {
                     Task { await store.selectAlbum(nil) }
                 } label: {
-                    Label("All albums", systemImage: store.filter.albumID == nil ? "checkmark" : "rectangle.stack")
+                    Label("Tous les albums", systemImage: store.filter.albumID == nil ? "checkmark" : "rectangle.stack")
                 }
 
                 ForEach(store.availableAlbums) { album in
@@ -228,21 +228,21 @@ struct CompressView: View {
             }
 
             Menu {
-                Picker("Exclude", selection: exclusionBinding) {
+                Picker("Exclure", selection: exclusionBinding) {
                     ForEach(MediaExclusion.allCases) { exclusion in
                         Text(exclusion.label).tag(exclusion)
                     }
                 }
                 .pickerStyle(.inline)
             } label: {
-                Label("Exclude", systemImage: "eye.slash")
+                Label("Exclure", systemImage: "eye.slash")
             }
 
             if store.filter.isActive {
                 Button(role: .destructive) {
                     Task { await store.resetFilter() }
                 } label: {
-                    Label("Clear filters", systemImage: "xmark.circle")
+                    Label("Effacer les filtres", systemImage: "xmark.circle")
                 }
             }
         }
@@ -253,13 +253,13 @@ struct CompressView: View {
         Button {
             showVideoSettings = true
         } label: {
-            Label("Video compression · \(store.videoSettings.level.title)", systemImage: "video")
+            Label("Compression vidéo · \(store.videoSettings.level.title)", systemImage: "video")
         }
 
         Button {
             showPhotoSettings = true
         } label: {
-            Label("Photo compression · \(store.photoSettings.level.title)", systemImage: "photo")
+            Label("Compression photo · \(store.photoSettings.level.title)", systemImage: "photo")
         }
 
         Divider()
@@ -267,7 +267,7 @@ struct CompressView: View {
         Button(role: .destructive) {
             store.resetCompressionDefaults()
         } label: {
-            Label("Reset to defaults", systemImage: "arrow.counterclockwise")
+            Label("Réinitialiser les réglages", systemImage: "arrow.counterclockwise")
         }
     }
 
@@ -315,7 +315,7 @@ struct CompressView: View {
             Button {
                 Task { await store.resetFilter() }
             } label: {
-                Text("Clear")
+                Text("Effacer")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(Theme.blue)
             }
@@ -338,16 +338,16 @@ struct CompressView: View {
             parts.append(store.filter.category.label)
         }
         if store.filter.excludeOptimized {
-            parts.append("Hiding optimized")
+            parts.append("Optimisés masqués")
         }
         if store.filter.exclusion != .none {
-            parts.append("No \(store.filter.exclusion.label.lowercased())")
+            parts.append("Sans \(store.filter.exclusion.label)")
         }
         if let albumID = store.filter.albumID,
            let album = store.availableAlbums.first(where: { $0.id == albumID }) {
             parts.append(album.title)
         }
-        return parts.isEmpty ? "All media" : parts.joined(separator: " · ")
+        return parts.isEmpty ? "Tous les médias" : parts.joined(separator: " · ")
     }
 
     private var isPaused: Bool {
@@ -382,28 +382,28 @@ struct CompressView: View {
                 .font(.system(size: 28, weight: .light))
                 .foregroundStyle(Theme.secondaryText)
 
-            Text(store.items.isEmpty ? "No media found" : "No media matches this filter")
+            Text(store.items.isEmpty ? "Aucun média trouvé" : "Aucun média ne correspond à ce filtre")
                 .font(.headline)
                 .foregroundStyle(.white)
 
             Text(
                 store.items.isEmpty
-                    ? "Your library is empty, or it is still being read."
-                    : "Adjust or clear the filters to see your media again."
+                    ? "Votre bibliothèque est vide, ou encore en cours de lecture."
+                    : "Ajustez ou effacez les filtres pour retrouver vos médias."
             )
             .font(.subheadline)
             .foregroundStyle(Theme.secondaryText)
             .multilineTextAlignment(.center)
 
             if store.filter.isActive {
-                Button("Clear filters") {
+                Button("Effacer les filtres") {
                     Task { await store.resetFilter() }
                 }
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Theme.blue)
             }
 
-            Button("Reload library") {
+            Button("Recharger la bibliothèque") {
                 Task { await store.reload() }
             }
             .font(.subheadline.weight(.semibold))
@@ -421,17 +421,17 @@ struct CompressView: View {
                 .foregroundStyle(Theme.amber)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text("Limited library access")
+                Text("Accès limité à la photothèque")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.white)
-                Text("Only selected photos and videos are visible.")
+                Text("Seules les photos et vidéos sélectionnées sont visibles.")
                     .font(.caption)
                     .foregroundStyle(Theme.secondaryText)
             }
 
             Spacer()
 
-            Button("Manage") {
+            Button("Gérer") {
                 if let url = URL(string: UIApplication.openSettingsURLString) {
                     openURL(url)
                 }
@@ -459,9 +459,9 @@ struct CompressView: View {
 
     private var loadingLabel: String {
         if store.scanTotal > 0 {
-            return "Reading your library… \(store.loadedCount)/\(store.scanTotal)"
+            return "Lecture de votre bibliothèque… \(store.loadedCount)/\(store.scanTotal)"
         }
-        return "Reading your library…"
+        return "Lecture de votre bibliothèque…"
     }
 
     private func handlePrimary() {

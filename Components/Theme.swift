@@ -9,6 +9,8 @@ enum Theme {
     static let green = Color(hex: 0x30D158)
     static let red = Color(hex: 0xFF453A)
     static let amber = Color(hex: 0xFFB340)
+    static let orange = Color(hex: 0xFF9500)
+    static let gray = Color(hex: 0x8E8E93)
     static let secondaryText = Color.white.opacity(0.55)
     static let tertiaryText = Color.white.opacity(0.35)
 }
@@ -37,9 +39,15 @@ extension View {
         )
     }
 
-    func glassCircle(size: CGFloat) -> some View {
+    func glassCircle(size: CGFloat, fill: Color? = nil) -> some View {
         frame(width: size, height: size)
-            .background(.ultraThinMaterial, in: Circle())
+            .background {
+                if let fill {
+                    Circle().fill(fill)
+                } else {
+                    Circle().fill(.ultraThinMaterial)
+                }
+            }
             .overlay(Circle().stroke(Theme.stroke, lineWidth: 1))
     }
 }
@@ -48,6 +56,7 @@ struct CircleIconButton: View {
     let systemName: String
     var size: CGFloat = 44
     var foreground: Color = .white
+    var fill: Color? = nil
     let action: () -> Void
 
     var body: some View {
@@ -55,7 +64,7 @@ struct CircleIconButton: View {
             Image(systemName: systemName)
                 .font(.system(size: size * 0.36, weight: .semibold))
                 .foregroundStyle(foreground)
-                .glassCircle(size: size)
+                .glassCircle(size: size, fill: fill)
         }
         .buttonStyle(.plain)
     }

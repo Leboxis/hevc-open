@@ -16,23 +16,23 @@ extension CompressionFailure: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .assetUnavailable:
-            "This item is no longer in your photo library."
+            "Cet élément n'est plus dans votre photothèque."
         case .sourceUnreadable:
-            "The original file could not be read."
+            "Le fichier d'origine n'a pas pu être lu."
         case .unsupportedMedia:
-            "This media type is not supported."
+            "Ce type de média n'est pas pris en charge."
         case .outputMissing:
-            "The compressed file was not created."
+            "Le fichier compressé n'a pas été créé."
         case .outputUnreadable:
-            "The compressed file could not be opened."
+            "Le fichier compressé n'a pas pu être ouvert."
         case .outputNotSmaller:
-            "The compressed file is not smaller than the original."
+            "Le fichier compressé n'est pas plus petit que l'original."
         case .dolbyVision:
-            "Dolby Vision videos are preserved to avoid tone-mapping."
+            "Les vidéos Dolby Vision sont préservées pour éviter le tone-mapping."
         case .cancelled:
-            "Compression was cancelled."
+            "La compression a été annulée."
         case .encodingFailed(let reason):
-            "Encoding failed: \(reason)"
+            "Échec de l'encodage : \(reason)"
         }
     }
 }

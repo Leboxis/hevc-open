@@ -16,7 +16,7 @@ struct FloatingProgressBar: View {
 
             VStack(alignment: .leading, spacing: 7) {
                 HStack {
-                    Text(isPaused ? "Paused · cooling down" : "Compressing")
+                    Text(isPaused ? "En pause · refroidissement" : "Compression")
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(.white)
                     Spacer()
@@ -41,7 +41,7 @@ struct FloatingProgressBar: View {
                 HStack(spacing: 5) {
                     Image(systemName: "stop.fill")
                         .font(.system(size: 9, weight: .bold))
-                    Text("Stop")
+                    Text("Arrêter")
                         .font(.footnote.weight(.semibold))
                 }
                 .foregroundStyle(.white)

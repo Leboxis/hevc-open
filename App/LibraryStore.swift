@@ -13,6 +13,7 @@ final class LibraryStore {
         static let imageFormat = "hevc.imageFormat"
         static let videoSettings = "hevc.videoSettings"
         static let photoSettings = "hevc.photoSettings"
+        static let lifetimeSaved = "hevc.lifetimeSaved"
     }
 
     var authorization: PhotoAuthorization = .notDetermined
@@ -34,6 +35,9 @@ final class LibraryStore {
     }
     var photoSettings: PhotoCompressionSettings {
         didSet { Self.persist(photoSettings, forKey: Keys.photoSettings) }
+    }
+    var lifetimeSavedBytes: Int64 {
+        didSet { UserDefaults.standard.set(lifetimeSavedBytes, forKey: Keys.lifetimeSaved) }
     }
 
     var sortOrder: MediaSortOrder = .newest {
@@ -89,6 +93,7 @@ final class LibraryStore {
             ?? VideoCompressionSettings()
         photoSettings = Self.restore(PhotoCompressionSettings.self, forKey: Keys.photoSettings)
             ?? PhotoCompressionSettings()
+        lifetimeSavedBytes = UserDefaults.standard.object(forKey: Keys.lifetimeSaved) as? Int64 ?? 0
         eventTask = nil
         eventTask = Task { [weak self] in
             await self?.observeEvents()
@@ -303,8 +308,8 @@ final class LibraryStore {
 
         guard !candidates.isEmpty else {
             errorMessage = selectedItems == nil
-                ? "There is nothing left to compress with these settings."
-                : "There is nothing to compress here."
+                ? "Il ne reste rien à compresser avec ces réglages."
+                : "Il n'y a rien à compresser ici."
             return
         }
 
@@ -327,7 +332,7 @@ final class LibraryStore {
             currentRunDeletesOriginals = autoDeletesOriginals
             pendingDeleteOriginals = []
         } else {
-            errorMessage = "A compression is already running."
+            errorMessage = "Une compression est déjà en cours."
         }
     }
 
@@ -506,6 +511,7 @@ final class LibraryStore {
 
             case .queueFinished(let finalStats):
                 stats = finalStats
+                lifetimeSavedBytes += finalStats.savedBytes
                 queuePhase = .finished
                 currentJob = nil
                 showSummary = true

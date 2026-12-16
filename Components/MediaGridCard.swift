@@ -99,7 +99,7 @@ struct MediaGridCard: View {
                     VStack(spacing: 7) {
                         Image(systemName: "arrow.triangle.2.circlepath")
                             .font(.system(size: 22, weight: .semibold))
-                        Text("Compressing \(Int(compressionProgress * 100))%")
+                        Text("Compression \(Int(compressionProgress * 100))%")
                             .font(.caption.weight(.semibold))
                     }
                     .foregroundStyle(.white)

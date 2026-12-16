@@ -25,7 +25,7 @@ struct PhotoCompressionSheet: View {
                     }
                 }
                 ToolbarItem(placement: .principal) {
-                    Text("Photo compression")
+                    Text("Compression photo")
                         .font(.headline)
                         .foregroundStyle(.white)
                 }
@@ -42,7 +42,7 @@ struct PhotoCompressionSheet: View {
     }
 
     private var levelPicker: some View {
-        Picker("Level", selection: levelBinding) {
+        Picker("Niveau", selection: levelBinding) {
             ForEach(CompressionLevel.allCases) { level in
                 Text(level.title).tag(level)
             }
@@ -52,9 +52,9 @@ struct PhotoCompressionSheet: View {
 
     private var parametersCard: some View {
         VStack(spacing: 0) {
-            StatRow(title: "Quality", value: settings.level.photoQualityLabel)
+            StatRow(title: "Qualité", value: settings.level.photoQualityLabel)
             divider
-            StatRow(title: "Resolution", value: settings.resolutionLabel)
+            StatRow(title: "Résolution", value: settings.resolutionLabel)
             divider
 
             HStack {
@@ -85,7 +85,7 @@ struct PhotoCompressionSheet: View {
             divider
 
             HStack {
-                Text("Keep Live Photo")
+                Text("Conserver le Live Photo")
                     .font(.subheadline)
                     .foregroundStyle(.white)
                 Spacer(minLength: 12)
@@ -101,7 +101,7 @@ struct PhotoCompressionSheet: View {
     }
 
     private var footer: some View {
-        Text("Applies to all photos.")
+        Text("S'applique à toutes les photos.")
             .font(.caption)
             .foregroundStyle(Theme.tertiaryText)
     }

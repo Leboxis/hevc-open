@@ -8,7 +8,7 @@ struct HeroSavingsCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            SectionLabel(title: "Your library can shrink by")
+            SectionLabel(title: "Votre bibliothèque peut réduire de")
 
             Text(summary.potentialSavingsLabel)
                 .font(.system(size: 46, weight: .bold, design: .rounded))
@@ -17,7 +17,7 @@ struct HeroSavingsCard: View {
                 .contentTransition(.numericText())
 
             Text(
-                "\(summary.itemCount) items · \(summary.totalBytes.formatted(.byteCount(style: .file)))"
+                "\(summary.itemCount) éléments · \(summary.totalBytes.formatted(.byteCount(style: .file)))"
             )
             .font(.subheadline)
             .foregroundStyle(Theme.secondaryText)
@@ -25,7 +25,7 @@ struct HeroSavingsCard: View {
             Button(action: action) {
                 HStack(spacing: 10) {
                     Image(systemName: isRunning ? "stop.fill" : "arrow.down.circle.fill")
-                    Text(isRunning ? (isPaused ? "Paused" : "Stop") : "Compress")
+                    Text(isRunning ? (isPaused ? "En pause" : "Arrêter") : "Compresser")
                 }
                 .font(.headline)
                 .foregroundStyle(.white)

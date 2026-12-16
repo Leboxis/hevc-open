@@ -10,28 +10,28 @@ enum CompressionLevel: String, CaseIterable, Identifiable, Codable, Sendable {
 
     var title: String {
         switch self {
-        case .soft: "Soft"
+        case .soft: "Doux"
         case .standard: "Standard"
-        case .strong: "High"
+        case .strong: "Élevé"
         case .maximum: "Max"
         }
     }
 
     var videoQualityLabel: String {
         switch self {
-        case .soft: "Best quality"
-        case .standard: "Similar look"
-        case .strong: "A little softer"
-        case .maximum: "Much softer"
+        case .soft: "Qualité maximale"
+        case .standard: "Rendu similaire"
+        case .strong: "Un peu plus doux"
+        case .maximum: "Beaucoup plus doux"
         }
     }
 
     var photoQualityLabel: String {
         switch self {
-        case .soft: "Best quality"
-        case .standard: "Similar look"
-        case .strong: "A little softer"
-        case .maximum: "A little softer"
+        case .soft: "Qualité maximale"
+        case .standard: "Rendu similaire"
+        case .strong: "Un peu plus doux"
+        case .maximum: "Un peu plus doux"
         }
     }
 
@@ -63,13 +63,13 @@ struct VideoCompressionSettings: Codable, Equatable, Sendable {
     }
 
     var resolutionLabel: String {
-        guard let maxLongEdge else { return "Original" }
-        return "Up to \(maxLongEdge)p"
+        guard let maxLongEdge else { return "Originale" }
+        return "Jusqu'à \(maxLongEdge)p"
     }
 
     var frameRateLabel: String {
-        guard let maxFrameRate else { return "Original" }
-        return "Up to \(Int(maxFrameRate)) FPS"
+        guard let maxFrameRate else { return "Originale" }
+        return "Jusqu'à \(Int(maxFrameRate)) FPS"
     }
 }
 
@@ -86,5 +86,5 @@ struct PhotoCompressionSettings: Codable, Equatable, Sendable {
         }
     }
 
-    var resolutionLabel: String { "Up to \(maxPixelSize)px" }
+    var resolutionLabel: String { "Jusqu'à \(maxPixelSize)px" }
 }
