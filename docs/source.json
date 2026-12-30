@@ -22,6 +22,14 @@
       "screenshots": [],
       "versions": [
         {
+          "version": "0.4.19",
+          "date": "2026-12-30",
+          "localizedDescription": "fix: eliminate end-of-compression deadlock and speed up video transcoding (0.4.19)",
+          "downloadURL": "https://github.com/Leboxis/hevc-open/releases/download/v0.4.19/HEVCutOpen.ipa",
+          "size": 896230,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "0.4.18",
           "date": "2026-12-16",
           "localizedDescription": "Écran Quoi de neuf à chaque update, interface traduite en anglais (0.4.18)",
