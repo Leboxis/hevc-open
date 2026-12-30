@@ -511,6 +511,16 @@
         }
       }
     },
+    "Compression vidéo plus rapide et plus fluide": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Faster, smoother video compression"
+          }
+        }
+      }
+    },
     "Compressé": {
       "localizations": {
         "en": {
@@ -627,6 +637,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Copied"
+          }
+        }
+      }
+    },
+    "Correction du blocage en fin de compression vidéo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fixed video compression hanging near the end"
           }
         }
       }

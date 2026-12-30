@@ -4,17 +4,42 @@ import UIKit
 final class CancellationBox: @unchecked Sendable {
     private let lock = NSLock()
     private var cancelled = false
+    private var handlers: [@Sendable () -> Void] = []
 
     func cancel() {
         lock.lock()
+        let alreadyCancelled = cancelled
         cancelled = true
+        let pending = handlers
+        handlers.removeAll()
         lock.unlock()
+        guard !alreadyCancelled else { return }
+        for handler in pending {
+            handler()
+        }
     }
 
     var isCancelled: Bool {
         lock.lock()
         defer { lock.unlock() }
         return cancelled
+    }
+
+    func onCancel(_ handler: @escaping @Sendable () -> Void) {
+        lock.lock()
+        if cancelled {
+            lock.unlock()
+            handler()
+            return
+        }
+        handlers.append(handler)
+        lock.unlock()
+    }
+
+    func clearHandlers() {
+        lock.lock()
+        handlers.removeAll()
+        lock.unlock()
     }
 }
 

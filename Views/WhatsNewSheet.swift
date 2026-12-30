@@ -14,6 +14,13 @@ enum WhatsNew {
 
     static let history: [ReleaseNotes] = [
         ReleaseNotes(
+            version: "0.4.19",
+            items: [
+                "Correction du blocage en fin de compression vidéo",
+                "Compression vidéo plus rapide et plus fluide",
+            ]
+        ),
+        ReleaseNotes(
             version: "0.4.18",
             items: [
                 "Écran Quoi de neuf après chaque mise à jour",
