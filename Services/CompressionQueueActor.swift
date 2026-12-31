@@ -292,7 +292,7 @@ actor CompressionQueueActor {
         while !stopRequested, Date.now < deadline {
             if ProcessInfo.processInfo.thermalState != .critical { break }
             let sleepTask = Task {
-                try? await Task.sleep(for: .seconds(5))
+                _ = try? await Task.sleep(for: .seconds(5))
             }
             thermalWaitTask = sleepTask
             await sleepTask.value
