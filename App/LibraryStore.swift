@@ -325,7 +325,13 @@ final class LibraryStore {
     }
 
     var currentProgress: Double {
-        currentJob?.phase.progress ?? 0
+        guard queueTotal > 1 else {
+            return currentJob?.phase.progress ?? 0
+        }
+        let sum = activeJobs.values.reduce(0.0) { partial, job in
+            partial + job.phase.progress
+        }
+        return min(max(sum / Double(queueTotal), 0), 1)
     }
 
     var currentItem: MediaItem? {
@@ -697,7 +703,7 @@ final class LibraryStore {
             case .jobCompleted(let job):
                 activeJobs[job.assetIdentifier] = job
                 if currentJob?.id == job.id {
-                    currentJob = nil
+                    currentJob = activeJobs.values.first { !$0.phase.isTerminal }
                 }
                 if case .completed = job.phase {
                     handledIdentifiers.insert(job.assetIdentifier)
@@ -709,7 +715,7 @@ final class LibraryStore {
             case .jobFailed(let job):
                 activeJobs[job.assetIdentifier] = job
                 if currentJob?.id == job.id {
-                    currentJob = nil
+                    currentJob = activeJobs.values.first { !$0.phase.isTerminal }
                 }
                 if !failedJobs.contains(where: { $0.assetIdentifier == job.assetIdentifier }) {
                     failedJobs.append(job)

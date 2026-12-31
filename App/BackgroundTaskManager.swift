@@ -52,7 +52,7 @@ final class BackgroundTaskManager {
 
         task.expirationHandler = {
             expired.value = true
-            Task { await AppServices.queue.stop() }
+            Task { await AppServices.queue.pauseForBackground() }
         }
 
         await AppServices.queue.resume()

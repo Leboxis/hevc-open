@@ -188,47 +188,96 @@ struct VideoCompressor: Sendable {
         return collected
     }
 
+    fileprivate struct SourceColorimetry {
+        let primaries: CFTypeRef?
+        let transferFunction: CFTypeRef?
+        let yCbCrMatrix: CFTypeRef?
+        let gammaLevel: CFTypeRef?
+        let iccProfile: CFTypeRef?
+        let masteringDisplayColorVolume: CFTypeRef?
+        let contentLightLevelInfo: CFTypeRef?
+    }
+
+    fileprivate static func extractColorimetry(from description: CMFormatDescription) -> SourceColorimetry {
+        SourceColorimetry(
+            primaries: CMFormatDescriptionGetExtension(
+                description,
+                extensionKey: kCMFormatDescriptionExtension_ColorPrimaries
+            ),
+            transferFunction: CMFormatDescriptionGetExtension(
+                description,
+                extensionKey: kCMFormatDescriptionExtension_TransferFunction
+            ),
+            yCbCrMatrix: CMFormatDescriptionGetExtension(
+                description,
+                extensionKey: kCMFormatDescriptionExtension_YCbCrMatrix
+            ),
+            gammaLevel: CMFormatDescriptionGetExtension(
+                description,
+                extensionKey: kCMFormatDescriptionExtension_GammaLevel
+            ),
+            iccProfile: CMFormatDescriptionGetExtension(
+                description,
+                extensionKey: kCMFormatDescriptionExtension_ICCProfile
+            ),
+            masteringDisplayColorVolume: CMFormatDescriptionGetExtension(
+                description,
+                extensionKey: kCMFormatDescriptionExtension_MasteringDisplayColorVolume
+            ),
+            contentLightLevelInfo: CMFormatDescriptionGetExtension(
+                description,
+                extensionKey: kCMFormatDescriptionExtension_ContentLightLevelInfo
+            )
+        )
+    }
+
+    fileprivate static func isHEVC10Bit(_ description: CMFormatDescription) -> Bool {
+        guard let atoms = CMFormatDescriptionGetExtension(
+            description,
+            extensionKey: kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms
+        ) as? [String: Any],
+              let hvcC = atoms["hvcC"] as? Data,
+              hvcC.count >= 19 else {
+            return false
+        }
+        let profileIDC = hvcC[1] & 0x1F
+        let bitDepthLumaMinus8 = hvcC[17] & 0x07
+        let bitDepthChromaMinus8 = hvcC[18] & 0x07
+        return profileIDC == 2 || bitDepthLumaMinus8 > 0 || bitDepthChromaMinus8 > 0
+    }
+
     fileprivate static func applyColorProperties(
-        from description: CMFormatDescription,
+        _ colorimetry: SourceColorimetry,
         to session: VTCompressionSession
     ) {
-        guard let extensions = CMFormatDescriptionGetExtensions(description) as? [String: Any] else {
-            return
+        if let primaries = colorimetry.primaries {
+            VTSessionSetProperty(session, key: kVTCompressionPropertyKey_ColorPrimaries, value: primaries)
         }
-
-        if let primaries = extensions[kCMFormatDescriptionExtension_ColorPrimaries as String] as? String {
-            let value: CFString? = switch primaries {
-            case "ITU_R_709_2": kCVImageBufferColorPrimaries_ITU_R_709_2
-            case "ITU_R_2020": kCVImageBufferColorPrimaries_ITU_R_2020
-            case "P3_D65": kCVImageBufferColorPrimaries_P3_D65
-            default: nil
-            }
-            if let value {
-                VTSessionSetProperty(session, key: kVTCompressionPropertyKey_ColorPrimaries, value: value)
-            }
+        if let transfer = colorimetry.transferFunction {
+            VTSessionSetProperty(session, key: kVTCompressionPropertyKey_TransferFunction, value: transfer)
         }
-
-        if let transfer = extensions[kCMFormatDescriptionExtension_TransferFunction as String] as? String {
-            let value: CFString? = switch transfer {
-            case "ITU_R_709_2": kCVImageBufferTransferFunction_ITU_R_709_2
-            case "ITU_R_2100_HLG": kCVImageBufferTransferFunction_ITU_R_2100_HLG
-            case "SMPTE_ST_2084_PQ": kCVImageBufferTransferFunction_SMPTE_ST_2084_PQ
-            default: nil
-            }
-            if let value {
-                VTSessionSetProperty(session, key: kVTCompressionPropertyKey_TransferFunction, value: value)
-            }
+        if let matrix = colorimetry.yCbCrMatrix {
+            VTSessionSetProperty(session, key: kVTCompressionPropertyKey_YCbCrMatrix, value: matrix)
         }
-
-        if let matrix = extensions[kCMFormatDescriptionExtension_YCbCrMatrix as String] as? String {
-            let value: CFString? = switch matrix {
-            case "ITU_R_709_2": kCVImageBufferYCbCrMatrix_ITU_R_709_2
-            case "ITU_R_2020": kCVImageBufferYCbCrMatrix_ITU_R_2020
-            default: nil
-            }
-            if let value {
-                VTSessionSetProperty(session, key: kVTCompressionPropertyKey_YCbCrMatrix, value: value)
-            }
+        if let gamma = colorimetry.gammaLevel {
+            VTSessionSetProperty(session, key: kVTCompressionPropertyKey_GammaLevel, value: gamma)
+        }
+        if colorimetry.primaries == nil, let iccProfile = colorimetry.iccProfile {
+            VTSessionSetProperty(session, key: kVTCompressionPropertyKey_ICCProfile, value: iccProfile)
+        }
+        if let mdcv = colorimetry.masteringDisplayColorVolume {
+            VTSessionSetProperty(
+                session,
+                key: kVTCompressionPropertyKey_MasteringDisplayColorVolume,
+                value: mdcv
+            )
+        }
+        if let clli = colorimetry.contentLightLevelInfo {
+            VTSessionSetProperty(
+                session,
+                key: kVTCompressionPropertyKey_ContentLightLevelInfo,
+                value: clli
+            )
         }
     }
 
@@ -238,6 +287,7 @@ struct VideoCompressor: Sendable {
         sourceWidth: Int,
         sourceHeight: Int,
         isTenBit: Bool,
+        isHDR: Bool,
         targetBitrate: Int,
         frameRate: Double,
         sourceFormatDescription: CMFormatDescription
@@ -295,12 +345,38 @@ struct VideoCompressor: Sendable {
             value: NSNumber(value: frameRate)
         )
 
-        applyColorProperties(from: sourceFormatDescription, to: session)
+        let colorimetry = extractColorimetry(from: sourceFormatDescription)
+        applyColorProperties(colorimetry, to: session)
+
+        if isHDR || isTenBit {
+            VTSessionSetProperty(
+                session,
+                key: kVTCompressionPropertyKey_HDRMetadataInsertionMode,
+                value: kVTHDRMetadataInsertionMode_Auto
+            )
+            VTSessionSetProperty(
+                session,
+                key: kVTCompressionPropertyKey_PreserveDynamicHDRMetadata,
+                value: kCFBooleanTrue
+            )
+        }
 
         if outputWidth != sourceWidth || outputHeight != sourceHeight {
-            let transferProperties: [CFString: Any] = [
+            var transferProperties: [CFString: Any] = [
                 kVTPixelTransferPropertyKey_ScalingMode: kVTScalingMode_Trim
             ]
+            if let primaries = colorimetry.primaries {
+                transferProperties[kVTPixelTransferPropertyKey_DestinationColorPrimaries] = primaries
+            }
+            if let transfer = colorimetry.transferFunction {
+                transferProperties[kVTPixelTransferPropertyKey_DestinationTransferFunction] = transfer
+            }
+            if let matrix = colorimetry.yCbCrMatrix {
+                transferProperties[kVTPixelTransferPropertyKey_DestinationYCbCrMatrix] = matrix
+            }
+            if colorimetry.primaries == nil, let iccProfile = colorimetry.iccProfile {
+                transferProperties[kVTPixelTransferPropertyKey_DestinationICCProfile] = iccProfile
+            }
             VTSessionSetProperty(
                 session,
                 key: kVTCompressionPropertyKey_PixelTransferProperties,
@@ -450,12 +526,20 @@ private final class TranscodeSession: @unchecked Sendable {
             let extensions = CMFormatDescriptionGetExtensions(formatDescription) as? [String: Any]
             let bits = (extensions?[kCMFormatDescriptionExtension_BitsPerComponent as String] as? NSNumber)?.intValue ?? 8
             let transfer = extensions?[kCMFormatDescriptionExtension_TransferFunction as String] as? String
+            let primaries = extensions?[kCMFormatDescriptionExtension_ColorPrimaries as String] as? String
+            let isFullRange = (extensions?[kCMFormatDescriptionExtension_FullRangeVideo as String] as? NSNumber)?.boolValue ?? false
             let isHDR = transfer == (kCMFormatDescriptionTransferFunction_ITU_R_2100_HLG as String)
                 || transfer == (kCMFormatDescriptionTransferFunction_SMPTE_ST_2084_PQ as String)
-            let isTenBit = bits > 8 || isHDR
-            let pixelFormat = isTenBit
-                ? kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange
-                : kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
+            let isTenBit = bits > 8
+                || isHDR
+                || VideoCompressor.isHEVC10Bit(formatDescription)
+                || primaries == (kCMFormatDescriptionColorPrimaries_ITU_R_2020 as String)
+            let pixelFormat: OSType = switch (isTenBit, isFullRange) {
+            case (true, true): kCVPixelFormatType_420YpCbCr10BiPlanarFullRange
+            case (true, false): kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange
+            case (false, true): kCVPixelFormatType_420YpCbCr8BiPlanarFullRange
+            case (false, false): kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
+            }
 
             let target = CompressionPredictor.videoTarget(
                 pixelWidth: width,
@@ -502,6 +586,7 @@ private final class TranscodeSession: @unchecked Sendable {
                 sourceWidth: width,
                 sourceHeight: height,
                 isTenBit: isTenBit,
+                isHDR: isHDR,
                 targetBitrate: targetBitrate,
                 frameRate: frameRate,
                 sourceFormatDescription: formatDescription

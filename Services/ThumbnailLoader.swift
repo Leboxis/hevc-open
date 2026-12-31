@@ -5,7 +5,7 @@ import UIKit
 final class ThumbnailLoader: @unchecked Sendable {
     static let shared = ThumbnailLoader()
 
-    private nonisolated(unsafe) static let ciContext = CIContext(options: [.useSoftwareRenderer: false])
+    private static let ciContext = CIContext(options: [.useSoftwareRenderer: false])
 
     private let manager = PHCachingImageManager()
     private let cache = NSCache<NSString, UIImage>()

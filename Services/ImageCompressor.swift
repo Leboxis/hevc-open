@@ -30,38 +30,24 @@ struct HEICEncoder: ImageEncoding {
         }
 
         let properties = (CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [String: Any]) ?? [:]
-        let destinationProperties: [CFString: Any] = [
-            kCGImageDestinationLossyCompressionQuality: min(max(quality, 0.1), 1.0)
-        ]
-        CGImageDestinationSetProperties(destination, destinationProperties as CFDictionary)
-
+        let clampedQuality = min(max(quality, 0.1), 1.0)
         let longEdge = max(
             properties[kCGImagePropertyPixelWidth as String] as? Int ?? 0,
             properties[kCGImagePropertyPixelHeight as String] as? Int ?? 0
         )
 
+        var encodeOptions: [CFString: Any] = [
+            kCGImageDestinationLossyCompressionQuality: clampedQuality,
+            kCGImageDestinationPreserveGainMap: true
+        ]
         if maxPixelSize > 0, longEdge > maxPixelSize {
-            let thumbnailOptions: [CFString: Any] = [
-                kCGImageSourceCreateThumbnailFromImageAlways: true,
-                kCGImageSourceCreateThumbnailWithTransform: true,
-                kCGImageSourceThumbnailMaxPixelSize: maxPixelSize
-            ]
-            guard let scaled = CGImageSourceCreateThumbnailAtIndex(
-                source,
-                0,
-                thumbnailOptions as CFDictionary
-            ) else {
-                throw CompressionFailure.encodingFailed("The photo could not be resized.")
-            }
-
-            var scaledProperties = properties
-            scaledProperties.removeValue(forKey: kCGImagePropertyPixelWidth as String)
-            scaledProperties.removeValue(forKey: kCGImagePropertyPixelHeight as String)
-            scaledProperties[kCGImagePropertyOrientation as String] = 1
-            CGImageDestinationAddImage(destination, scaled, scaledProperties as CFDictionary)
-        } else {
-            CGImageDestinationAddImageFromSource(destination, source, 0, properties as CFDictionary)
+            encodeOptions[kCGImageDestinationImageMaxPixelSize] = maxPixelSize
         }
+
+        CGImageDestinationSetProperties(destination, encodeOptions as CFDictionary)
+        // Automatically inherits ICC/Display P3 profile, EXIF/GPS/TIFF metadata, orientation,
+        // and rescales any embedded HDR gain map alongside kCGImageDestinationImageMaxPixelSize.
+        CGImageDestinationAddImageFromSource(destination, source, 0, encodeOptions as CFDictionary)
 
         guard CGImageDestinationFinalize(destination) else {
             throw CompressionFailure.encodingFailed("ImageIO could not finalize the HEIC file.")

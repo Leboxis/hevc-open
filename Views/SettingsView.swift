@@ -11,7 +11,7 @@ struct SettingsView: View {
     @State private var didCopyID = false
 
     private var appVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.4.7"
+        WhatsNew.currentVersion
     }
 
     private var installID: String {

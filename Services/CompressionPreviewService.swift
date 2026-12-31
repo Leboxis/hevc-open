@@ -13,7 +13,8 @@ private struct PreviewBox: Sendable {
     static let displaySize = CGSize(width: 900, height: 900)
 
     let result: ImageCompressionResult
-    let image: ImageBox
+    let original: ImageBox
+    let compressed: ImageBox
 }
 
 struct CompressionPreview {
@@ -91,24 +92,24 @@ final class CompressionPreviewService {
             ) else {
                 return nil
             }
-            guard let compressedData = try? Data(contentsOf: url),
-                  let decoded = UIImage(data: compressedData) else {
+            guard let originalDecoded = UIImage(data: data),
+                  let compressedData = try? Data(contentsOf: url),
+                  let compressedDecoded = UIImage(data: compressedData) else {
                 return nil
             }
-            let display = await decoded.byPreparingThumbnail(ofSize: PreviewBox.displaySize) ?? decoded
-            return PreviewBox(result: result, image: ImageBox(display))
+            let originalDisplay = await originalDecoded.byPreparingThumbnail(ofSize: PreviewBox.displaySize) ?? originalDecoded
+            let compressedDisplay = await compressedDecoded.byPreparingThumbnail(ofSize: PreviewBox.displaySize) ?? compressedDecoded
+            return PreviewBox(
+                result: result,
+                original: ImageBox(originalDisplay),
+                compressed: ImageBox(compressedDisplay)
+            )
         }.value
 
-        guard let box,
-              let original = await ThumbnailLoader.shared.image(
-                  for: item.id,
-                  targetSize: CGSize(width: 400, height: 400)
-              ) else {
-            return nil
-        }
+        guard let box else { return nil }
 
         return CompressionPreview(
-            content: .photo(original: original.image, compressed: box.image.image),
+            content: .photo(original: box.original.image, compressed: box.compressed.image),
             measuredBytes: box.result.outputByteCount,
             measurementNote: "Taille mesurée sur cet aperçu",
             targetLabel: "\(format.displayName) · \(box.result.pixelWidth)×\(box.result.pixelHeight)"
@@ -121,6 +122,12 @@ final class CompressionPreviewService {
         options: CompressionOptions
     ) async -> CompressionPreview? {
         guard let source = await library.videoSource(for: item.id) else { return nil }
+        var ownsTemporarySource = source.isTemporary
+        defer {
+            if ownsTemporarySource {
+                try? FileManager.default.removeItem(at: source.url)
+            }
+        }
 
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("hevc-preview-\(UUID().uuidString)", isDirectory: true)
@@ -131,19 +138,21 @@ final class CompressionPreviewService {
             return nil
         }
 
-        let originalURL = directory.appendingPathComponent("original.mov")
-        let compressedURL = directory.appendingPathComponent("compressed.mov")
-
-        do {
-            if source.isTemporary {
-                try FileManager.default.moveItem(at: source.url, to: originalURL)
-            } else {
-                try FileManager.default.copyItem(at: source.url, to: originalURL)
+        let originalURL: URL
+        if source.isTemporary {
+            let movedURL = directory.appendingPathComponent("original.mov")
+            do {
+                try FileManager.default.moveItem(at: source.url, to: movedURL)
+                ownsTemporarySource = false
+                originalURL = movedURL
+            } catch {
+                try? FileManager.default.removeItem(at: directory)
+                return nil
             }
-        } catch {
-            try? FileManager.default.removeItem(at: directory)
-            return nil
+        } else {
+            originalURL = source.url
         }
+        let compressedURL = directory.appendingPathComponent("compressed.mov")
 
         let clipDuration = min(Self.clipSeconds, item.duration > 0 ? item.duration : Self.clipSeconds)
         let range = CMTimeRange(

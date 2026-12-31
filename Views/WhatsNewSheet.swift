@@ -14,6 +14,14 @@ enum WhatsNew {
 
     static let history: [ReleaseNotes] = [
         ReleaseNotes(
+            version: "0.4.22",
+            items: [
+                "Couleurs fidèles : préservation du HDR Gain Map sur les photos iPhone (y compris redimensionnées)",
+                "Couleurs vidéo préservées : Full-Range, sRGB, P3, HDR10 (mdcv/clli), 10-bit et métadonnées dynamiques",
+                "Progression globale fluide en lot, aperçus avant/après plus rapides et correctifs de cache/arrière-plan",
+            ]
+        ),
+        ReleaseNotes(
             version: "0.4.21",
             items: [
                 "Encodage vidéo HEVC accéléré via VideoToolbox en mode vitesse matérielle",

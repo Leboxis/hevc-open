@@ -45,6 +45,7 @@ actor CompressionQueueActor {
     private var stats = CompressionStats()
     private var isRunning = false
     private var stopRequested = false
+    private var pausedForBackground = false
     private var currentCancellation: CancellationBox?
     private var thermalWaitTask: Task<Void, Never>?
     private var lastOptions: CompressionOptions?
@@ -77,6 +78,7 @@ actor CompressionQueueActor {
         stats = CompressionStats()
         stats.start()
         stopRequested = false
+        pausedForBackground = false
         isRunning = true
         continuation.yield(.queueStarted(total: pending.count))
         Task { await self.processQueue(options: options) }
@@ -84,8 +86,22 @@ actor CompressionQueueActor {
     }
 
     func stop() {
+        let wasPausedIdle = !isRunning && pausedForBackground
         stopRequested = true
+        pausedForBackground = false
         pending.removeAll()
+        thermalWaitTask?.cancel()
+        thermalWaitTask = nil
+        currentCancellation?.cancel()
+        if wasPausedIdle {
+            stats.finish()
+            continuation.yield(.queueFinished(stats))
+        }
+    }
+
+    func pauseForBackground() {
+        stopRequested = true
+        pausedForBackground = true
         thermalWaitTask?.cancel()
         thermalWaitTask = nil
         currentCancellation?.cancel()
@@ -95,6 +111,7 @@ actor CompressionQueueActor {
         guard !isRunning, !pending.isEmpty, let options = lastOptions else { return }
         isRunning = true
         stopRequested = false
+        pausedForBackground = false
         Task { await self.processQueue(options: options) }
     }
 
@@ -103,8 +120,10 @@ actor CompressionQueueActor {
             isRunning = false
             current = nil
             currentCancellation = nil
-            stats.finish()
-            continuation.yield(.queueFinished(stats))
+            if !(pausedForBackground && !pending.isEmpty) {
+                stats.finish()
+                continuation.yield(.queueFinished(stats))
+            }
         }
 
         while !pending.isEmpty, !stopRequested {

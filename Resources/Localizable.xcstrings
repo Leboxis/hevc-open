@@ -691,6 +691,26 @@
         }
       }
     },
+    "Couleurs fidèles : préservation du HDR Gain Map sur les photos iPhone (y compris redimensionnées)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accurate colors: preserves HDR Gain Map on iPhone photos (including resized)"
+          }
+        }
+      }
+    },
+    "Couleurs vidéo préservées : Full-Range, sRGB, P3, HDR10 (mdcv/clli), 10-bit et métadonnées dynamiques": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preserved video colors: Full-Range, sRGB, P3, HDR10 (mdcv/clli), 10-bit and dynamic metadata"
+          }
+        }
+      }
+    },
     "Date": {
       "localizations": {
         "en": {
@@ -1567,6 +1587,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Privacy policy"
+          }
+        }
+      }
+    },
+    "Progression globale fluide en lot, aperçus avant/après plus rapides et correctifs de cache/arrière-plan": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Smooth overall batch progress, faster before/after previews, and cache/background fixes"
           }
         }
       }

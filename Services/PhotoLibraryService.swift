@@ -71,7 +71,8 @@ struct PhotoLibraryService: Sendable {
             let reportStep = max(1, total / 50)
             result.enumerateObjects { asset, index, _ in
                 let identifier = asset.localIdentifier
-                if let cached = cachedByID[identifier] {
+                if let cached = cachedByID[identifier],
+                   cached.modificationDate == asset.modificationDate {
                     if cached.isFavorite != asset.isFavorite {
                         items.append(cached.settingFavorite(asset.isFavorite))
                     } else {

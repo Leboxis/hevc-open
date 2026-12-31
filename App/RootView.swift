@@ -40,7 +40,9 @@ struct RootView: View {
                 showWhatsNew = true
             }
         }
-        .sheet(isPresented: $showWhatsNew) {
+        .sheet(isPresented: $showWhatsNew, onDismiss: {
+            whatsNewSeenVersion = WhatsNew.currentVersion
+        }) {
             WhatsNewSheet {
                 whatsNewSeenVersion = WhatsNew.currentVersion
             }
@@ -54,7 +56,10 @@ struct RootView: View {
             if phase == .background {
                 BackgroundTaskManager.shared.scheduleIfNeeded()
             } else if phase == .active {
-                Task { await store.bootstrap() }
+                Task {
+                    await AppServices.queue.resume()
+                    await store.bootstrap()
+                }
             }
         }
         .alert(
