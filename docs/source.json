@@ -22,6 +22,14 @@
       "screenshots": [],
       "versions": [
         {
+          "version": "0.4.22",
+          "date": "2026-12-31",
+          "localizedDescription": "fix: preserve photo/video color accuracy and fix queue, preview, cache bugs (v0.4.22)",
+          "downloadURL": "https://github.com/Leboxis/hevc-open/releases/download/v0.4.22/HEVCutOpen.ipa",
+          "size": 930301,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "0.4.21",
           "date": "2026-12-31",
           "localizedDescription": "fix: add missing session: label for CompressionSessionBox",
