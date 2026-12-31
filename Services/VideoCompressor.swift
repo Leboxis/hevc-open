@@ -732,7 +732,7 @@ private final class TranscodeSession: @unchecked Sendable {
             return
         }
 
-        let sessionBox = CompressionSessionBox(vtSession)
+        let sessionBox = CompressionSessionBox(session: vtSession)
         vtFlushQueue.async { [weak self] in
             let status = VTCompressionSessionCompleteFrames(
                 sessionBox.session,
