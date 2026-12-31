@@ -53,8 +53,6 @@ struct HomeView: View {
     }
 
     var body: some View {
-        @Bindable var store = store
-
         let summary = librarySummary
         let savers = topSavers
         let screenshots = screenshotItems
@@ -85,9 +83,6 @@ struct HomeView: View {
             }
         }
         .toolbar(.hidden, for: .navigationBar)
-        .sheet(isPresented: $store.showSummary) {
-            CompressionSummarySheet(stats: store.stats)
-        }
         .task {
             await refreshNotificationStatus()
         }

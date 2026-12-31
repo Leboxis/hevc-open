@@ -196,11 +196,14 @@ struct DuplicatesView: View {
                 guard !Task.isCancelled else { return }
                 await store.scanDuplicates()
             }
-            if buckets.exact.isEmpty {
-                if !buckets.near.isEmpty {
+            let updatedBuckets = makeBuckets()
+            if updatedBuckets.exact.isEmpty {
+                if !updatedBuckets.near.isEmpty {
                     category = .nearDuplicates
-                } else if !buckets.similar.isEmpty {
+                } else if !updatedBuckets.similar.isEmpty {
                     category = .similar
+                } else if !updatedBuckets.bursts.isEmpty {
+                    category = .bursts
                 }
             }
         }

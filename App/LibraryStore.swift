@@ -147,13 +147,13 @@ final class LibraryStore {
     }
 
     var imageQuality: Double {
-        CompressionPreset.imageCompressionQuality(for: quality)
+        CompressionPreset.imageCompressionQuality(for: photoSettings.level.quality)
     }
 
     var compressionOptions: CompressionOptions {
         CompressionOptions(
             preset: preset,
-            videoQuality: quality,
+            videoQuality: videoSettings.level.quality,
             imageQuality: imageQuality,
             imageFormat: photoSettings.format,
             maxLongEdge: videoSettings.maxLongEdge,
@@ -472,18 +472,22 @@ final class LibraryStore {
         }
     }
 
-    func startCompression(deleteOriginalsApproved: Bool, items selectedItems: [MediaItem]? = nil) async {
+    func startCompression(
+        deleteOriginalsApproved: Bool,
+        items selectedItems: [MediaItem]? = nil,
+        allowZeroSavings: Bool = false
+    ) async {
         let base = selectedItems ?? visibleItems
         let candidates = base.filter { item in
             guard item.byteCount > 0, !item.isInCloud else { return false }
-            if selectedItems != nil { return true }
+            if allowZeroSavings { return true }
             return estimate(for: item).hasSavings
         }
 
         guard !candidates.isEmpty else {
-            errorMessage = selectedItems == nil
-                ? "Il ne reste rien à compresser avec ces réglages."
-                : "Cet élément est stocké dans iCloud ou n'a rien à gagner : il n'y a rien à compresser."
+            errorMessage = allowZeroSavings
+                ? "Cet élément est stocké dans iCloud ou n'a rien à gagner : il n'y a rien à compresser."
+                : "Il ne reste rien à compresser avec ces réglages."
             return
         }
 
@@ -723,7 +727,9 @@ final class LibraryStore {
                 queuePhase = .finished
                 currentJob = nil
                 showSummary = finalStats.completedCount + finalStats.keptCount + finalStats.failedCount > 0
-                await reload()
+                Task { [weak self] in
+                    await self?.reload(showLoadingOverlay: false)
+                }
             }
         }
     }

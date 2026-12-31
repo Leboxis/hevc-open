@@ -93,7 +93,7 @@ struct CompareView: View {
             if let nextItem {
                 photoCard(
                     nextItem,
-                    counter: index + 1,
+                    counter: index + 2,
                     tilt: 3.5,
                     x: 26,
                     scale: 0.94
@@ -104,7 +104,7 @@ struct CompareView: View {
             if let currentItem {
                 photoCard(
                     currentItem,
-                    counter: index,
+                    counter: index + 1,
                     tilt: dragOffset.width / 24,
                     x: dragOffset.width,
                     scale: 1

@@ -69,6 +69,7 @@ struct CompressView: View {
                                 CompressGridTile(
                                     item: item,
                                     estimate: store.estimate(for: item),
+                                    compressionProgress: tileProgress(for: item.id),
                                     onCompress: { compress(item) },
                                     onShowDetails: { selectedItem = item }
                                 )
@@ -104,19 +105,13 @@ struct CompressView: View {
         .sheet(isPresented: $showPhotoSettings) {
             PhotoCompressionSheet()
         }
-        .sheet(isPresented: Binding(
-            get: { store.showSummary },
-            set: { store.showSummary = $0 }
-        )) {
-            CompressionSummarySheet(stats: store.stats)
-        }
         .confirmationDialog(
             "Supprimer les originaux après compression ?",
             isPresented: $showDeleteConfirmation,
             titleVisibility: .visible
         ) {
             Button("Compresser et supprimer les originaux", role: .destructive) {
-                Task { await store.startCompression(deleteOriginalsApproved: true) }
+                Task { await store.startCompression(deleteOriginalsApproved: true, items: displayedItems) }
             }
             Button("Annuler", role: .cancel) {}
         } message: {
@@ -458,10 +453,24 @@ struct CompressView: View {
         return "Lecture de votre bibliothèque…"
     }
 
+    private func tileProgress(for identifier: String) -> Double? {
+        guard let job = store.activeJobs[identifier] else { return nil }
+        switch job.phase {
+        case .preparing:
+            return 0
+        case .compressing(let progress):
+            return progress
+        case .verifying:
+            return 1
+        case .queued, .completed, .keptOriginal, .failed, .cancelled:
+            return nil
+        }
+    }
+
     private func compress(_ item: MediaItem) {
         guard !store.isCompressing else { return }
         Task {
-            await store.startCompression(deleteOriginalsApproved: false, items: [item])
+            await store.startCompression(deleteOriginalsApproved: false, items: [item], allowZeroSavings: true)
         }
     }
 
@@ -479,23 +488,15 @@ struct CompressView: View {
 private struct CompressGridTile: View, Equatable {
     let item: MediaItem
     let estimate: CompressionEstimate
+    let compressionProgress: Double?
     let onCompress: () -> Void
     let onShowDetails: () -> Void
-
-    @Environment(LibraryStore.self) private var store
 
     nonisolated static func == (lhs: CompressGridTile, rhs: CompressGridTile) -> Bool {
         lhs.item.id == rhs.item.id
             && lhs.item.byteCount == rhs.item.byteCount
             && lhs.estimate == rhs.estimate
-    }
-
-    private var compressionProgress: Double? {
-        guard let job = store.activeJobs[item.id] else { return nil }
-        if case .compressing(let progress) = job.phase {
-            return progress
-        }
-        return nil
+            && lhs.compressionProgress == rhs.compressionProgress
     }
 
     var body: some View {

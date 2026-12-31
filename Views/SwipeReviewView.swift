@@ -522,6 +522,7 @@ private struct SwipeCardContent: View {
 
     @State private var player: AVPlayer?
     @State private var playbackURL: URL?
+    @State private var videoLoadTask: Task<Void, Never>?
     @State private var isPlaying = false
     @State private var isLoadingVideo = false
 
@@ -663,10 +664,21 @@ private struct SwipeCardContent: View {
             return
         }
 
+        guard videoLoadTask == nil else { return }
         isLoadingVideo = true
-        Task {
-            defer { isLoadingVideo = false }
-            guard let source = await AppServices.library.videoSource(for: item.id) else { return }
+        let assetID = item.id
+        videoLoadTask = Task {
+            defer {
+                isLoadingVideo = false
+                videoLoadTask = nil
+            }
+            guard let source = await AppServices.library.videoSource(for: assetID) else { return }
+            if Task.isCancelled {
+                if source.isTemporary {
+                    try? FileManager.default.removeItem(at: source.url)
+                }
+                return
+            }
             if source.isTemporary {
                 playbackURL = source.url
             }
@@ -680,6 +692,8 @@ private struct SwipeCardContent: View {
 
     @MainActor
     private func stopPlayback() {
+        videoLoadTask?.cancel()
+        videoLoadTask = nil
         player?.pause()
         player = nil
         isPlaying = false

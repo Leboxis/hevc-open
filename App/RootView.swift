@@ -105,12 +105,18 @@ struct RootView: View {
                     .transition(.opacity)
             }
         }
+        .sheet(isPresented: Binding(
+            get: { store.showSummary },
+            set: { store.showSummary = $0 }
+        )) {
+            CompressionSummarySheet(stats: store.stats)
+        }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 0) {
-                if store.isCompressing, let job = store.currentJob {
+                if store.isCompressing {
                     FloatingProgressBar(
                         item: store.currentItem,
-                        progress: job.phase.progress,
+                        progress: store.currentProgress,
                         isPaused: store.queuePhase.isPaused,
                         onStop: {
                             Task { await store.stopCompression() }

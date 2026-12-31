@@ -23,7 +23,7 @@ struct HeroSavingsCard: View {
                 HStack(spacing: 8) {
                     Image(systemName: isRunning ? "stop.fill" : "sparkles")
                         .font(.system(size: 14, weight: .semibold))
-                    Text(isRunning ? (isPaused ? "En pause" : "Arrêter") : "Compresser")
+                    Text(isRunning ? "Arrêter" : "Compresser")
                         .font(.system(size: 15, weight: .semibold))
                     if !isRunning {
                         Text("\(summary.itemCount.formatted()) éléments")

@@ -23,6 +23,7 @@ actor CompressionQueueActor {
     private var isRunning = false
     private var stopRequested = false
     private var currentCancellation: CancellationBox?
+    private var thermalWaitTask: Task<Void, Never>?
     private var lastOptions: CompressionOptions?
 
     init(library: PhotoLibraryService) {
@@ -62,6 +63,8 @@ actor CompressionQueueActor {
     func stop() {
         stopRequested = true
         pending.removeAll()
+        thermalWaitTask?.cancel()
+        thermalWaitTask = nil
         currentCancellation?.cancel()
     }
 
@@ -282,15 +285,18 @@ actor CompressionQueueActor {
     }
 
     private func waitForThermalRecovery() async {
-        let state = ProcessInfo.processInfo.thermalState
-        guard state == .serious || state == .critical else { return }
+        guard ProcessInfo.processInfo.thermalState == .critical else { return }
 
         continuation.yield(.queuePaused(.thermal))
         let deadline = Date.now.addingTimeInterval(180)
         while !stopRequested, Date.now < deadline {
-            let currentState = ProcessInfo.processInfo.thermalState
-            if currentState == .nominal || currentState == .fair { break }
-            try? await Task.sleep(for: .seconds(5))
+            if ProcessInfo.processInfo.thermalState != .critical { break }
+            let sleepTask = Task {
+                try? await Task.sleep(for: .seconds(5))
+            }
+            thermalWaitTask = sleepTask
+            await sleepTask.value
+            thermalWaitTask = nil
         }
         if !stopRequested {
             continuation.yield(.queueResumed)

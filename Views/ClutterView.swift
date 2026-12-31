@@ -110,8 +110,8 @@ struct ClutterView: View {
         )
     }
 
-    private func selectedBytes(in snapshot: ClutterSnapshot) -> Int64 {
-        snapshot.base
+    private func selectedBytes() -> Int64 {
+        store.items
             .filter { selectedIDs.contains($0.id) }
             .reduce(Int64(0)) { $0 + $1.byteCount }
     }
@@ -304,7 +304,7 @@ struct ClutterView: View {
                     .font(.subheadline.weight(.semibold))
                     .monospacedDigit()
                     .foregroundStyle(.white)
-                Text("Libère \(bytes(hasSelection ? selectedBytes(in: snapshot) : visibleBytes))")
+                Text("Libère \(bytes(hasSelection ? selectedBytes() : visibleBytes))")
                     .font(.caption)
                     .monospacedDigit()
                     .foregroundStyle(Theme.secondaryText)

@@ -14,6 +14,14 @@ enum WhatsNew {
 
     static let history: [ReleaseNotes] = [
         ReleaseNotes(
+            version: "0.4.20",
+            items: [
+                "Barre de progression toujours visible et fin de la fausse pause thermique",
+                "Réglages de qualité vidéo et photo désormais indépendants",
+                "Corrections sur les doublons, l'encombrement et la lecture vidéo",
+            ]
+        ),
+        ReleaseNotes(
             version: "0.4.19",
             items: [
                 "Correction du blocage en fin de compression vidéo",

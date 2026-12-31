@@ -40,14 +40,18 @@ final class ThumbnailLoader: @unchecked Sendable {
 
         let loader = self
         let size = pixelSize(for: targetSize)
-        let requestBox = RequestIDBox()
-        let gate = ResumeGate()
+        let state = ThumbnailRequestState()
 
         let box: ImageBox? = await withTaskCancellationHandler {
             await withCheckedContinuation { (continuation: CheckedContinuation<ImageBox?, Never>) in
+                guard state.attach(continuation: continuation) else {
+                    continuation.resume(returning: nil)
+                    return
+                }
+
                 let fetchResult = PHAsset.fetchAssets(withLocalIdentifiers: [identifier], options: nil)
                 guard let asset = fetchResult.firstObject else {
-                    continuation.resume(returning: nil)
+                    state.resume(with: nil)
                     return
                 }
 
@@ -59,15 +63,15 @@ final class ThumbnailLoader: @unchecked Sendable {
                     contentMode: .aspectFill,
                     options: options
                 ) { image, _ in
-                    guard gate.claim() else { return }
-                    continuation.resume(returning: image.map(ImageBox.init))
+                    state.resume(with: image.map(ImageBox.init))
                 }
-                requestBox.set(requestID)
+                if !state.set(requestID: requestID) {
+                    loader.cancel(requestID: requestID)
+                }
             }
         } onCancel: {
-            let id = requestBox.get()
-            if id != PHInvalidImageRequestID {
-                Task { ThumbnailLoader.shared.cancel(requestID: id) }
+            if let id = state.cancel() {
+                ThumbnailLoader.shared.cancel(requestID: id)
             }
         }
 
@@ -142,19 +146,58 @@ final class ThumbnailLoader: @unchecked Sendable {
     }
 }
 
-private final class RequestIDBox: @unchecked Sendable {
+private final class ThumbnailRequestState: @unchecked Sendable {
     private let lock = NSLock()
-    private var value: PHImageRequestID = PHInvalidImageRequestID
+    private var requestID: PHImageRequestID = PHInvalidImageRequestID
+    private var continuation: CheckedContinuation<ImageBox?, Never>?
+    private var finished = false
+    private var cancelled = false
 
-    func set(_ id: PHImageRequestID) {
-        lock.lock()
-        value = id
-        lock.unlock()
-    }
-
-    func get() -> PHImageRequestID {
+    func attach(continuation: CheckedContinuation<ImageBox?, Never>) -> Bool {
         lock.lock()
         defer { lock.unlock() }
-        return value
+        if cancelled || finished {
+            finished = true
+            return false
+        }
+        self.continuation = continuation
+        return true
+    }
+
+    func set(requestID: PHImageRequestID) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        self.requestID = requestID
+        return !cancelled
+    }
+
+    func resume(with value: ImageBox?) {
+        lock.lock()
+        guard !finished else {
+            lock.unlock()
+            return
+        }
+        finished = true
+        let pending = continuation
+        continuation = nil
+        lock.unlock()
+        pending?.resume(returning: value)
+    }
+
+    func cancel() -> PHImageRequestID? {
+        lock.lock()
+        cancelled = true
+        let id = requestID != PHInvalidImageRequestID ? requestID : nil
+        let pending: CheckedContinuation<ImageBox?, Never>?
+        if !finished {
+            finished = true
+            pending = continuation
+            continuation = nil
+        } else {
+            pending = nil
+        }
+        lock.unlock()
+        pending?.resume(returning: nil)
+        return id
     }
 }

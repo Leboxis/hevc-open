@@ -423,8 +423,9 @@ private final class TranscodeSession: @unchecked Sendable {
 
             startWatchdog()
             cancellation.onCancel { [weak self] in
-                self?.queue.async {
-                    self?.abort(with: CompressionFailure.cancelled)
+                guard let session = self else { return }
+                session.queue.async {
+                    session.abort(with: CompressionFailure.cancelled)
                 }
             }
 

@@ -759,6 +759,12 @@ struct MediaDetailsSheet: View {
     private func loadPlayer() async {
         guard item.isVideo, player == nil else { return }
         guard let source = await AppServices.library.videoSource(for: item.id) else { return }
+        if Task.isCancelled {
+            if source.isTemporary {
+                try? FileManager.default.removeItem(at: source.url)
+            }
+            return
+        }
         if source.isTemporary {
             playbackURL = source.url
         }
@@ -816,7 +822,7 @@ struct MediaDetailsSheet: View {
     @MainActor
     private func compress() {
         Task {
-            await store.startCompression(deleteOriginalsApproved: false, items: [item])
+            await store.startCompression(deleteOriginalsApproved: false, items: [item], allowZeroSavings: true)
             dismiss()
         }
     }

@@ -291,6 +291,16 @@
         }
       }
     },
+    "Barre de progression toujours visible et fin de la fausse pause thermique": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Progress bar always visible and no premature thermal pause"
+          }
+        }
+      }
+    },
     "Beaucoup plus doux": {
       "localizations": {
         "en": {
@@ -647,6 +657,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Fixed video compression hanging near the end"
+          }
+        }
+      }
+    },
+    "Corrections sur les doublons, l'encombrement et la lecture vidéo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fixes for duplicates, clutter, and video playback"
           }
         }
       }
@@ -1697,6 +1717,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Settings"
+          }
+        }
+      }
+    },
+    "Réglages de qualité vidéo et photo désormais indépendants": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Independent video and photo quality settings"
           }
         }
       }
