@@ -14,6 +14,14 @@ enum WhatsNew {
 
     static let history: [ReleaseNotes] = [
         ReleaseNotes(
+            version: "0.4.21",
+            items: [
+                "Encodage vidéo HEVC accéléré via VideoToolbox en mode vitesse matérielle",
+                "Compression photo en parallèle (jusqu'à 4 à la fois) avec enregistrement groupé",
+                "Lecture directe des vidéos modifiées et ralentis sans copie temporaire",
+            ]
+        ),
+        ReleaseNotes(
             version: "0.4.20",
             items: [
                 "Barre de progression toujours visible et fin de la fausse pause thermique",

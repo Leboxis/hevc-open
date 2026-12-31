@@ -28,9 +28,35 @@ struct VideoCompressor: Sendable {
         cancellation: CancellationBox,
         progress: @escaping @Sendable (Double) -> Void
     ) async throws -> VideoCompressionResult {
+        try await compress(
+            source: VideoAssetSource(asset: AVURLAsset(url: sourceURL)),
+            outputURL: outputURL,
+            quality: quality,
+            creationDate: creationDate,
+            coordinate: coordinate,
+            maxLongEdge: maxLongEdge,
+            maxFrameRate: maxFrameRate,
+            timeRange: timeRange,
+            cancellation: cancellation,
+            progress: progress
+        )
+    }
+
+    func compress(
+        source: VideoAssetSource,
+        outputURL: URL,
+        quality: Double,
+        creationDate: Date? = nil,
+        coordinate: GeoCoordinate? = nil,
+        maxLongEdge: Int? = nil,
+        maxFrameRate: Double? = nil,
+        timeRange: CMTimeRange? = nil,
+        cancellation: CancellationBox,
+        progress: @escaping @Sendable (Double) -> Void
+    ) async throws -> VideoCompressionResult {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<VideoCompressionResult, Error>) in
             let session = TranscodeSession(
-                sourceURL: sourceURL,
+                source: source,
                 outputURL: outputURL,
                 quality: quality,
                 creationDate: creationDate,
@@ -57,25 +83,27 @@ struct VideoCompressor: Sendable {
         let audioTracks = enabledTracks.isEmpty ? allAudioTracks : enabledTracks
 
         for track in audioTracks {
-            guard let hint = track.formatDescriptions.first.map({ $0 as! CMFormatDescription }) else { continue }
-            let passthroughInput = AVAssetWriterInput(
-                mediaType: .audio,
-                outputSettings: nil,
-                sourceFormatHint: hint
-            )
-            passthroughInput.expectsMediaDataInRealTime = false
-            passthroughInput.metadata = track.metadata
-            passthroughInput.languageCode = track.languageCode
-            passthroughInput.extendedLanguageTag = track.extendedLanguageTag
+            if let rawHint = track.formatDescriptions.first {
+                let hint = rawHint as! CMFormatDescription
+                let passthroughInput = AVAssetWriterInput(
+                    mediaType: .audio,
+                    outputSettings: nil,
+                    sourceFormatHint: hint
+                )
+                passthroughInput.expectsMediaDataInRealTime = false
+                passthroughInput.metadata = track.metadata
+                passthroughInput.languageCode = track.languageCode
+                passthroughInput.extendedLanguageTag = track.extendedLanguageTag
 
-            if writer.canAdd(passthroughInput) {
-                let output = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
-                output.alwaysCopiesSampleData = false
-                if reader.canAdd(output) {
-                    reader.add(output)
-                    writer.add(passthroughInput)
-                    pipelines.append(TrackPipeline(output: output, input: passthroughInput))
-                    continue
+                if writer.canAdd(passthroughInput) {
+                    let output = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
+                    output.alwaysCopiesSampleData = false
+                    if reader.canAdd(output) {
+                        reader.add(output)
+                        writer.add(passthroughInput)
+                        pipelines.append(TrackPipeline(output: output, input: passthroughInput))
+                        continue
+                    }
                 }
             }
 
@@ -160,40 +188,133 @@ struct VideoCompressor: Sendable {
         return collected
     }
 
-    fileprivate static func colorProperties(from description: CMFormatDescription) -> [String: Any]? {
+    fileprivate static func applyColorProperties(
+        from description: CMFormatDescription,
+        to session: VTCompressionSession
+    ) {
         guard let extensions = CMFormatDescriptionGetExtensions(description) as? [String: Any] else {
-            return nil
+            return
         }
 
-        var properties: [String: Any] = [:]
-
         if let primaries = extensions[kCMFormatDescriptionExtension_ColorPrimaries as String] as? String {
-            switch primaries {
-            case "ITU_R_709_2": properties[AVVideoColorPrimariesKey] = AVVideoColorPrimaries_ITU_R_709_2
-            case "ITU_R_2020": properties[AVVideoColorPrimariesKey] = AVVideoColorPrimaries_ITU_R_2020
-            case "P3_D65": properties[AVVideoColorPrimariesKey] = AVVideoColorPrimaries_P3_D65
-            default: break
+            let value: CFString? = switch primaries {
+            case "ITU_R_709_2": kCVImageBufferColorPrimaries_ITU_R_709_2
+            case "ITU_R_2020": kCVImageBufferColorPrimaries_ITU_R_2020
+            case "P3_D65": kCVImageBufferColorPrimaries_P3_D65
+            default: nil
+            }
+            if let value {
+                VTSessionSetProperty(session, key: kVTCompressionPropertyKey_ColorPrimaries, value: value)
             }
         }
 
         if let transfer = extensions[kCMFormatDescriptionExtension_TransferFunction as String] as? String {
-            switch transfer {
-            case "ITU_R_709_2": properties[AVVideoTransferFunctionKey] = AVVideoTransferFunction_ITU_R_709_2
-            case "ITU_R_2100_HLG": properties[AVVideoTransferFunctionKey] = AVVideoTransferFunction_ITU_R_2100_HLG
-            case "SMPTE_ST_2084_PQ": properties[AVVideoTransferFunctionKey] = AVVideoTransferFunction_SMPTE_ST_2084_PQ
-            default: break
+            let value: CFString? = switch transfer {
+            case "ITU_R_709_2": kCVImageBufferTransferFunction_ITU_R_709_2
+            case "ITU_R_2100_HLG": kCVImageBufferTransferFunction_ITU_R_2100_HLG
+            case "SMPTE_ST_2084_PQ": kCVImageBufferTransferFunction_SMPTE_ST_2084_PQ
+            default: nil
+            }
+            if let value {
+                VTSessionSetProperty(session, key: kVTCompressionPropertyKey_TransferFunction, value: value)
             }
         }
 
         if let matrix = extensions[kCMFormatDescriptionExtension_YCbCrMatrix as String] as? String {
-            switch matrix {
-            case "ITU_R_709_2": properties[AVVideoYCbCrMatrixKey] = AVVideoYCbCrMatrix_ITU_R_709_2
-            case "ITU_R_2020": properties[AVVideoYCbCrMatrixKey] = AVVideoYCbCrMatrix_ITU_R_2020
-            default: break
+            let value: CFString? = switch matrix {
+            case "ITU_R_709_2": kCVImageBufferYCbCrMatrix_ITU_R_709_2
+            case "ITU_R_2020": kCVImageBufferYCbCrMatrix_ITU_R_2020
+            default: nil
+            }
+            if let value {
+                VTSessionSetProperty(session, key: kVTCompressionPropertyKey_YCbCrMatrix, value: value)
             }
         }
+    }
 
-        return properties.isEmpty ? nil : properties
+    fileprivate static func makeCompressionSession(
+        outputWidth: Int,
+        outputHeight: Int,
+        sourceWidth: Int,
+        sourceHeight: Int,
+        isTenBit: Bool,
+        targetBitrate: Int,
+        frameRate: Double,
+        sourceFormatDescription: CMFormatDescription
+    ) throws -> VTCompressionSession {
+        var rawSession: VTCompressionSession?
+        let createStatus = VTCompressionSessionCreate(
+            allocator: kCFAllocatorDefault,
+            width: Int32(outputWidth),
+            height: Int32(outputHeight),
+            codecType: kCMVideoCodecType_HEVC,
+            encoderSpecification: nil,
+            imageBufferAttributes: nil,
+            compressedDataAllocator: kCFAllocatorDefault,
+            outputCallback: nil,
+            refcon: nil,
+            compressionSessionOut: &rawSession
+        )
+        guard createStatus == noErr, let session = rawSession else {
+            throw CompressionFailure.encodingFailed("VideoToolbox init failed (\(createStatus)).")
+        }
+
+        VTSessionSetProperty(session, key: kVTCompressionPropertyKey_RealTime, value: kCFBooleanFalse)
+        VTSessionSetProperty(session, key: kVTCompressionPropertyKey_MaximizePowerEfficiency, value: kCFBooleanFalse)
+        // Best-effort hardware fast-encode mode (returns kVTPropertyNotSupportedErr on encoders without it).
+        VTSessionSetProperty(
+            session,
+            key: kVTCompressionPropertyKey_PrioritizeEncodingSpeedOverQuality,
+            value: kCFBooleanTrue
+        )
+        // Disable B-frame reordering for lower latency, monotonic PTS/DTS order, and higher throughput.
+        VTSessionSetProperty(session, key: kVTCompressionPropertyKey_AllowFrameReordering, value: kCFBooleanFalse)
+        VTSessionSetProperty(
+            session,
+            key: kVTCompressionPropertyKey_ProfileLevel,
+            value: isTenBit ? kVTProfileLevel_HEVC_Main10_AutoLevel : kVTProfileLevel_HEVC_Main_AutoLevel
+        )
+        VTSessionSetProperty(
+            session,
+            key: kVTCompressionPropertyKey_AverageBitRate,
+            value: NSNumber(value: targetBitrate)
+        )
+        VTSessionSetProperty(
+            session,
+            key: kVTCompressionPropertyKey_MaxKeyFrameInterval,
+            value: NSNumber(value: max(1, Int((frameRate * 2).rounded())))
+        )
+        VTSessionSetProperty(
+            session,
+            key: kVTCompressionPropertyKey_MaxKeyFrameIntervalDuration,
+            value: NSNumber(value: 2.0)
+        )
+        VTSessionSetProperty(
+            session,
+            key: kVTCompressionPropertyKey_ExpectedFrameRate,
+            value: NSNumber(value: frameRate)
+        )
+
+        applyColorProperties(from: sourceFormatDescription, to: session)
+
+        if outputWidth != sourceWidth || outputHeight != sourceHeight {
+            let transferProperties: [CFString: Any] = [
+                kVTPixelTransferPropertyKey_ScalingMode: kVTScalingMode_Trim
+            ]
+            VTSessionSetProperty(
+                session,
+                key: kVTCompressionPropertyKey_PixelTransferProperties,
+                value: transferProperties as CFDictionary
+            )
+        }
+
+        let prepareStatus = VTCompressionSessionPrepareToEncodeFrames(session)
+        guard prepareStatus == noErr else {
+            VTCompressionSessionInvalidate(session)
+            throw CompressionFailure.encodingFailed("VideoToolbox prepare failed (\(prepareStatus)).")
+        }
+
+        return session
     }
 
     fileprivate static func fourCCString(_ value: FourCharCode) -> String {
@@ -207,9 +328,19 @@ struct VideoCompressor: Sendable {
     }
 }
 
-// All mutable state and AVFoundation objects are accessed exclusively on `queue`.
+private struct SampleBufferBox: @unchecked Sendable {
+    let buffer: CMSampleBuffer
+}
+
+private struct CompressionSessionBox: @unchecked Sendable {
+    let session: VTCompressionSession
+}
+
+// All mutable state and AVFoundation/VideoToolbox state transitions run exclusively on `queue`.
 private final class TranscodeSession: @unchecked Sendable {
-    private let sourceURL: URL
+    private static let maxInFlightVideoFrames = 4
+
+    private let source: VideoAssetSource
     private let outputURL: URL
     private let quality: Double
     private let creationDate: Date?
@@ -222,6 +353,7 @@ private final class TranscodeSession: @unchecked Sendable {
     private let continuation: CheckedContinuation<VideoCompressionResult, Error>
 
     private let queue = DispatchQueue(label: "com.leboxis.hevcutopen.videoCompressor", qos: .userInitiated)
+    private let vtFlushQueue = DispatchQueue(label: "com.leboxis.hevcutopen.vtFlush", qos: .userInitiated)
     private let group = DispatchGroup()
     private let completionGate = ResumeGate()
 
@@ -229,13 +361,22 @@ private final class TranscodeSession: @unchecked Sendable {
     private var writer: AVAssetWriter?
     private var videoOutput: AVAssetReaderTrackOutput?
     private var videoInput: AVAssetWriterInput?
+    private var vtSession: VTCompressionSession?
     private var audioPipelines: [TrackPipeline] = []
+
+    private var encodedVideoQueue: [CMSampleBuffer] = []
+    private var encodedVideoReadIndex = 0
+    private var inFlightVideoFrames = 0
+    private var videoReaderEOF = false
+    private var vtCompleting = false
+    private var vtCompleted = false
 
     private var duration: TimeInterval = 0
     private var sessionStartSeconds: TimeInterval = 0
     private var videoFinished = false
     private var videoAppended = 0
     private var lastAppendedSeconds: Double?
+    private var lastEncodedPTS: CMTime?
     private var lastProgress = -1.0
     private var lastActivity = ProcessInfo.processInfo.systemUptime
     private var aborted = false
@@ -245,7 +386,7 @@ private final class TranscodeSession: @unchecked Sendable {
     private var finishTimer: DispatchSourceTimer?
 
     init(
-        sourceURL: URL,
+        source: VideoAssetSource,
         outputURL: URL,
         quality: Double,
         creationDate: Date?,
@@ -257,7 +398,7 @@ private final class TranscodeSession: @unchecked Sendable {
         progress: @escaping @Sendable (Double) -> Void,
         continuation: CheckedContinuation<VideoCompressionResult, Error>
     ) {
-        self.sourceURL = sourceURL
+        self.source = source
         self.outputURL = outputURL
         self.quality = quality
         self.creationDate = creationDate
@@ -285,7 +426,7 @@ private final class TranscodeSession: @unchecked Sendable {
             let fileManager = FileManager.default
             try? fileManager.removeItem(at: outputURL)
 
-            let asset = AVURLAsset(url: sourceURL)
+            let asset = source.asset
             guard let videoTrack = asset.tracks(withMediaType: .video).first,
                   let rawFormat = videoTrack.formatDescriptions.first else {
                 throw CompressionFailure.sourceUnreadable
@@ -343,7 +484,7 @@ private final class TranscodeSession: @unchecked Sendable {
                 coordinate: coordinate
             )
 
-            // Scale inside AVAssetWriterInput instead of AVAssetReaderTrackOutput so frames
+            // Scale inside VideoToolbox instead of AVAssetReaderTrackOutput so frames
             // dropped by maxFrameRate are never scaled.
             let readerSettings: [String: Any] = [
                 kCVPixelBufferPixelFormatTypeKey as String: pixelFormat
@@ -355,30 +496,20 @@ private final class TranscodeSession: @unchecked Sendable {
             }
             reader.add(videoOutput)
 
-            let compressionProperties: [String: Any] = [
-                AVVideoAverageBitRateKey: targetBitrate,
-                AVVideoMaxKeyFrameIntervalKey: max(1, Int((frameRate * 2).rounded())),
-                AVVideoExpectedSourceFrameRateKey: Int(frameRate.rounded()),
-                AVVideoAllowFrameReorderingKey: true,
-                AVVideoProfileLevelKey: isTenBit
-                    ? kVTProfileLevel_HEVC_Main10_AutoLevel
-                    : kVTProfileLevel_HEVC_Main_AutoLevel
-            ]
+            let vtSession = try VideoCompressor.makeCompressionSession(
+                outputWidth: outputWidth,
+                outputHeight: outputHeight,
+                sourceWidth: width,
+                sourceHeight: height,
+                isTenBit: isTenBit,
+                targetBitrate: targetBitrate,
+                frameRate: frameRate,
+                sourceFormatDescription: formatDescription
+            )
+            self.vtSession = vtSession
 
-            var videoSettings: [String: Any] = [
-                AVVideoCodecKey: AVVideoCodecType.hevc,
-                AVVideoWidthKey: outputWidth,
-                AVVideoHeightKey: outputHeight,
-                AVVideoCompressionPropertiesKey: compressionProperties
-            ]
-            if outputWidth != width || outputHeight != height {
-                videoSettings[AVVideoScalingModeKey] = AVVideoScalingModeResizeAspectFill
-            }
-            if let colorProperties = VideoCompressor.colorProperties(from: formatDescription) {
-                videoSettings[AVVideoColorPropertiesKey] = colorProperties
-            }
-
-            let videoInput = AVAssetWriterInput(mediaType: .video, outputSettings: videoSettings)
+            // QuickTime (.mov) accepts passthrough compressed HEVC sample buffers directly from VideoToolbox.
+            let videoInput = AVAssetWriterInput(mediaType: .video, outputSettings: nil)
             videoInput.expectsMediaDataInRealTime = false
             videoInput.transform = videoTrack.preferredTransform
             videoInput.metadata = videoTrack.metadata
@@ -448,9 +579,56 @@ private final class TranscodeSession: @unchecked Sendable {
     }
 
     private func pumpVideo() {
-        guard let reader, let writer, let videoOutput, let videoInput else { return }
+        guard !videoFinished, !aborted, let reader, let writer, let videoOutput, let videoInput else { return }
 
-        while !videoFinished && !aborted && videoInput.isReadyForMoreMediaData {
+        // 1. Drain already-encoded frames into AVAssetWriterInput while it accepts data.
+        while encodedVideoReadIndex < encodedVideoQueue.count && !aborted && videoInput.isReadyForMoreMediaData {
+            if cancellation.isCancelled {
+                abort(with: CompressionFailure.cancelled)
+                return
+            }
+
+            let sample = encodedVideoQueue[encodedVideoReadIndex]
+            encodedVideoReadIndex += 1
+            if encodedVideoReadIndex == encodedVideoQueue.count {
+                encodedVideoQueue.removeAll(keepingCapacity: true)
+                encodedVideoReadIndex = 0
+            } else if encodedVideoReadIndex >= 16 {
+                encodedVideoQueue.removeFirst(encodedVideoReadIndex)
+                encodedVideoReadIndex = 0
+            }
+
+            guard videoInput.append(sample) else {
+                abort(with: CompressionFailure.encodingFailed(
+                    writer.error?.localizedDescription ?? "HEVC append failed"
+                ))
+                return
+            }
+            videoAppended += 1
+            lastActivity = ProcessInfo.processInfo.systemUptime
+
+            let pts = CMSampleBufferGetPresentationTimeStamp(sample).seconds
+            if duration > 0, pts.isFinite {
+                let fraction = min(max((pts - sessionStartSeconds) / duration, 0), 0.99)
+                if fraction - lastProgress >= 0.01 {
+                    lastProgress = fraction
+                    progress(fraction)
+                }
+            }
+        }
+
+        // 2. If the encoder flushed all frames and the queue is drained, mark the video track finished.
+        if vtCompleted && encodedVideoReadIndex >= encodedVideoQueue.count {
+            finishVideoTrack()
+            return
+        }
+
+        // 3. Keep the hardware encoder pipeline filled while respecting writer backpressure.
+        while !aborted
+            && !videoReaderEOF
+            && videoInput.isReadyForMoreMediaData
+            && inFlightVideoFrames < Self.maxInFlightVideoFrames
+            && (encodedVideoQueue.count - encodedVideoReadIndex) < Self.maxInFlightVideoFrames {
             let shouldContinue: Bool = autoreleasepool {
                 if cancellation.isCancelled {
                     abort(with: CompressionFailure.cancelled)
@@ -458,45 +636,62 @@ private final class TranscodeSession: @unchecked Sendable {
                 }
 
                 guard let sample = videoOutput.copyNextSampleBuffer() else {
+                    videoReaderEOF = true
                     if reader.status == .failed {
                         abort(with: CompressionFailure.encodingFailed(
                             reader.error?.localizedDescription ?? "reader failed"
                         ))
                     } else {
-                        finishVideoTrack()
+                        beginCompletingVideoEncoder()
                     }
                     return false
                 }
 
                 lastActivity = ProcessInfo.processInfo.systemUptime
 
-                var shouldAppend = true
-                let pts = CMSampleBufferGetPresentationTimeStamp(sample).seconds
-                if let maxFrameRate, pts.isFinite {
+                var shouldEncode = true
+                let ptsTime = CMSampleBufferGetPresentationTimeStamp(sample)
+                guard ptsTime.isValid else { return true }
+                if let lastEncodedPTS, ptsTime <= lastEncodedPTS {
+                    shouldEncode = false
+                }
+                let pts = ptsTime.seconds
+                if shouldEncode, let maxFrameRate, pts.isFinite {
                     let minimumGap = (1.0 / maxFrameRate) - 0.0005
                     if let lastAppendedSeconds, pts - lastAppendedSeconds < minimumGap {
-                        shouldAppend = false
+                        shouldEncode = false
                     } else {
                         lastAppendedSeconds = pts
                     }
                 }
 
-                if shouldAppend {
-                    guard videoInput.append(sample) else {
-                        abort(with: CompressionFailure.encodingFailed(
-                            writer.error?.localizedDescription ?? "HEVC append failed"
-                        ))
-                        return false
-                    }
-                    videoAppended += 1
+                guard shouldEncode else { return true }
+                guard let imageBuffer = CMSampleBufferGetImageBuffer(sample), let vtSession else {
+                    return true
+                }
+                lastEncodedPTS = ptsTime
 
-                    if duration > 0, pts.isFinite {
-                        let fraction = min(max((pts - sessionStartSeconds) / duration, 0), 0.99)
-                        if fraction - lastProgress >= 0.01 {
-                            lastProgress = fraction
-                            progress(fraction)
-                        }
+                let frameDuration = CMSampleBufferGetDuration(sample)
+                inFlightVideoFrames += 1
+                let encodeStatus = VTCompressionSessionEncodeFrame(
+                    vtSession,
+                    imageBuffer: imageBuffer,
+                    presentationTimeStamp: ptsTime,
+                    duration: frameDuration,
+                    frameProperties: nil,
+                    infoFlagsOut: nil
+                ) { [weak self] status, infoFlags, sampleBuffer in
+                    guard let session = self else { return }
+                    let box = sampleBuffer.map(SampleBufferBox.init)
+                    session.queue.async {
+                        session.handleEncodedFrame(status: status, infoFlags: infoFlags, sampleBox: box)
                     }
+                }
+
+                if encodeStatus != noErr {
+                    inFlightVideoFrames = max(0, inFlightVideoFrames - 1)
+                    abort(with: CompressionFailure.encodingFailed("VideoToolbox encode error \(encodeStatus)."))
+                    return false
                 }
 
                 return true
@@ -504,6 +699,54 @@ private final class TranscodeSession: @unchecked Sendable {
 
             if !shouldContinue {
                 break
+            }
+        }
+    }
+
+    private func handleEncodedFrame(
+        status: OSStatus,
+        infoFlags: VTEncodeInfoFlags,
+        sampleBox: SampleBufferBox?
+    ) {
+        inFlightVideoFrames = max(0, inFlightVideoFrames - 1)
+        guard !aborted, !videoFinished else { return }
+        lastActivity = ProcessInfo.processInfo.systemUptime
+
+        if status != noErr {
+            abort(with: CompressionFailure.encodingFailed("VideoToolbox error \(status)."))
+            return
+        }
+
+        if !infoFlags.contains(.frameDropped), let sample = sampleBox?.buffer {
+            encodedVideoQueue.append(sample)
+        }
+        pumpVideo()
+    }
+
+    private func beginCompletingVideoEncoder() {
+        guard !vtCompleting, !vtCompleted else { return }
+        vtCompleting = true
+        guard let vtSession else {
+            vtCompleted = true
+            finishVideoTrack()
+            return
+        }
+
+        let sessionBox = CompressionSessionBox(vtSession)
+        vtFlushQueue.async { [weak self] in
+            let status = VTCompressionSessionCompleteFrames(
+                sessionBox.session,
+                untilPresentationTimeStamp: .invalid
+            )
+            guard let session = self else { return }
+            session.queue.async {
+                if session.aborted { return }
+                if status != noErr {
+                    session.abort(with: CompressionFailure.encodingFailed("VideoToolbox flush error \(status)."))
+                    return
+                }
+                session.vtCompleted = true
+                session.pumpVideo()
             }
         }
     }
@@ -602,9 +845,16 @@ private final class TranscodeSession: @unchecked Sendable {
         let idleSeconds = ProcessInfo.processInfo.systemUptime - lastActivity
         guard idleSeconds >= VideoCompressor.stallTimeoutSeconds else { return }
 
-        let videoState = videoFinished
-            ? "video finished"
-            : (videoInput.isReadyForMoreMediaData ? "video waiting" : "video input blocked")
+        let videoState: String
+        if videoFinished {
+            videoState = "video finished"
+        } else if vtCompleting {
+            videoState = "video flushing (\(inFlightVideoFrames) in flight)"
+        } else if videoInput.isReadyForMoreMediaData {
+            videoState = "video waiting (\(inFlightVideoFrames) in flight)"
+        } else {
+            videoState = "video input blocked"
+        }
         let audioState = audioPipelines.isEmpty
             ? "no audio"
             : audioPipelines
@@ -621,6 +871,15 @@ private final class TranscodeSession: @unchecked Sendable {
         ))
     }
 
+    private func invalidateEncoder() {
+        if let session = vtSession {
+            vtSession = nil
+            VTCompressionSessionInvalidate(session)
+        }
+        encodedVideoQueue.removeAll()
+        encodedVideoReadIndex = 0
+    }
+
     private func abort(with error: Error) {
         if failure == nil {
             failure = error
@@ -628,6 +887,7 @@ private final class TranscodeSession: @unchecked Sendable {
         guard !aborted else { return }
         aborted = true
         stopWatchdog()
+        invalidateEncoder()
 
         finishVideoTrack()
         for index in audioPipelines.indices {
@@ -646,6 +906,7 @@ private final class TranscodeSession: @unchecked Sendable {
 
     private func finalizeWriting() {
         stopWatchdog()
+        invalidateEncoder()
 
         if aborted {
             complete(with: .failure(failure ?? CompressionFailure.cancelled))
@@ -734,6 +995,7 @@ private final class TranscodeSession: @unchecked Sendable {
         finishTimer?.cancel()
         finishTimer = nil
         cancellation.clearHandlers()
+        invalidateEncoder()
 
         if reader?.status == .reading {
             reader?.cancelReading()

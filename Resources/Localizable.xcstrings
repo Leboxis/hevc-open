@@ -501,6 +501,16 @@
         }
       }
     },
+    "Compression photo en parallèle (jusqu'à 4 à la fois) avec enregistrement groupé": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parallel photo compression (up to 4 at once) with batched saving"
+          }
+        }
+      }
+    },
     "Compression terminée": {
       "localizations": {
         "en": {
@@ -847,6 +857,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Paused · cooling down"
+          }
+        }
+      }
+    },
+    "Encodage vidéo HEVC accéléré via VideoToolbox en mode vitesse matérielle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Faster HEVC video encoding using VideoToolbox hardware speed mode"
           }
         }
       }
@@ -1207,6 +1227,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Reading your library…"
+          }
+        }
+      }
+    },
+    "Lecture directe des vidéos modifiées et ralentis sans copie temporaire": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Direct reading of edited and slow-mo videos without temporary copies"
           }
         }
       }

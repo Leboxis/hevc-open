@@ -9,9 +9,32 @@ actor CompressionQueueActor {
 
     nonisolated let events: AsyncStream<CompressionEvent>
 
+    private static let maxConcurrentPhotos = 4
+    private static let photoSaveBatchSize = 8
+
     private struct JobOutcome {
         let outputBytes: Int64
         let createdIdentifier: String?
+    }
+
+    private struct PreparedPhoto: Sendable {
+        let job: CompressionJob
+        let item: MediaItem
+        let outputURL: URL
+        let outputBytes: Int64
+        let motionURL: URL?
+
+        func cleanupTemporaryFiles() {
+            try? FileManager.default.removeItem(at: outputURL)
+            if let motionURL {
+                try? FileManager.default.removeItem(at: motionURL)
+            }
+        }
+    }
+
+    private enum PhotoPrepResult: Sendable {
+        case ready(PreparedPhoto)
+        case failed(CompressionJob, any Error)
     }
 
     private let library: PhotoLibraryService
@@ -88,6 +111,16 @@ actor CompressionQueueActor {
             await waitForThermalRecovery()
             if stopRequested { break }
 
+            if pending[0].kind == .photo {
+                var batch: [CompressionJob] = []
+                batch.reserveCapacity(Self.photoSaveBatchSize)
+                while !pending.isEmpty, pending[0].kind == .photo, batch.count < Self.photoSaveBatchSize {
+                    batch.append(pending.removeFirst())
+                }
+                await processPhotoBatch(batch, options: options)
+                continue
+            }
+
             var job = pending.removeFirst()
             current = job
             let cancellation = CancellationBox()
@@ -97,33 +130,10 @@ actor CompressionQueueActor {
             continuation.yield(.jobStarted(job))
 
             do {
-                let outcome = try await run(job: job, options: options, cancellation: cancellation)
-                job.outputByteCount = outcome.outputBytes
-                job.outputIdentifier = outcome.createdIdentifier
-                job.phase = .completed(savedBytes: max(0, job.sourceBytes - outcome.outputBytes))
-                job.updatedAt = .now
-                stats.record(job)
-                continuation.yield(.jobCompleted(job))
-            } catch let failure as CompressionFailure where failure.keepsOriginal {
-                job.phase = .keptOriginal
-                job.updatedAt = .now
-                stats.record(job)
-                continuation.yield(.jobCompleted(job))
-            } catch let failure as CompressionFailure {
-                job.phase = .failed(failure)
-                job.updatedAt = .now
-                stats.record(job)
-                continuation.yield(.jobFailed(job))
-            } catch is CancellationError {
-                job.phase = .cancelled
-                job.updatedAt = .now
-                stats.record(job)
-                continuation.yield(.jobFailed(job))
+                let outcome = try await runVideo(job: job, options: options, cancellation: cancellation)
+                recordCompletion(job: job, outputBytes: outcome.outputBytes, createdIdentifier: outcome.createdIdentifier)
             } catch {
-                job.phase = .failed(.encodingFailed(error.localizedDescription))
-                job.updatedAt = .now
-                stats.record(job)
-                continuation.yield(.jobFailed(job))
+                recordFailure(job: job, error: error)
             }
 
             current = nil
@@ -131,125 +141,226 @@ actor CompressionQueueActor {
         }
     }
 
-    private func run(
-        job: CompressionJob,
-        options: CompressionOptions,
-        cancellation: CancellationBox
-    ) async throws -> JobOutcome {
-        guard let item = itemCache[job.assetIdentifier] else {
-            if let fetched = await library.fetchItem(identifier: job.assetIdentifier) {
-                itemCache[job.assetIdentifier] = fetched
-                return try await run(
-                    job: job,
-                    item: fetched,
-                    options: options,
-                    cancellation: cancellation
-                )
-            }
-            throw CompressionFailure.assetUnavailable
+    private func processPhotoBatch(_ jobs: [CompressionJob], options: CompressionOptions) async {
+        let cancellation = CancellationBox()
+        currentCancellation = cancellation
+        defer {
+            current = nil
+            currentCancellation = nil
         }
 
-        return try await run(
-            job: job,
-            item: item,
-            options: options,
-            cancellation: cancellation
-        )
+        var resolved: [(job: CompressionJob, item: MediaItem)] = []
+        resolved.reserveCapacity(jobs.count)
+        for job in jobs {
+            if let cached = itemCache[job.assetIdentifier] {
+                resolved.append((job, cached))
+            } else if let fetched = await library.fetchItem(identifier: job.assetIdentifier) {
+                itemCache[job.assetIdentifier] = fetched
+                resolved.append((job, fetched))
+            } else {
+                recordFailure(job: job, error: CompressionFailure.assetUnavailable)
+            }
+        }
+        guard !resolved.isEmpty else { return }
+
+        let library = self.library
+        let continuation = self.continuation
+        var iterator = resolved.makeIterator()
+        var ready: [PreparedPhoto] = []
+        var failed: [(CompressionJob, any Error)] = []
+
+        await withTaskGroup(of: PhotoPrepResult.self) { group in
+            var active = 0
+            while active < Self.maxConcurrentPhotos, let next = iterator.next() {
+                if cancellation.isCancelled {
+                    failed.append((next.job, CompressionFailure.cancelled))
+                    continue
+                }
+                active += 1
+                var started = next.job
+                started.phase = .preparing
+                started.updatedAt = .now
+                let startedJob = started
+                current = startedJob
+                continuation.yield(.jobStarted(startedJob))
+                let item = next.item
+                group.addTask(priority: .userInitiated) {
+                    await Self.preparePhoto(
+                        job: startedJob,
+                        item: item,
+                        options: options,
+                        library: library,
+                        cancellation: cancellation,
+                        continuation: continuation
+                    )
+                }
+            }
+
+            for await result in group {
+                switch result {
+                case .ready(let prepared):
+                    ready.append(prepared)
+                case .failed(let job, let error):
+                    failed.append((job, error))
+                }
+
+                if let next = iterator.next() {
+                    if cancellation.isCancelled {
+                        failed.append((next.job, CompressionFailure.cancelled))
+                    } else {
+                        var started = next.job
+                        started.phase = .preparing
+                        started.updatedAt = .now
+                        let startedJob = started
+                        current = startedJob
+                        continuation.yield(.jobStarted(startedJob))
+                        let item = next.item
+                        group.addTask(priority: .userInitiated) {
+                            await Self.preparePhoto(
+                                job: startedJob,
+                                item: item,
+                                options: options,
+                                library: library,
+                                cancellation: cancellation,
+                                continuation: continuation
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        while let remaining = iterator.next() {
+            failed.append((remaining.job, CompressionFailure.cancelled))
+        }
+
+        defer {
+            for prepared in ready {
+                prepared.cleanupTemporaryFiles()
+            }
+        }
+
+        for (job, error) in failed {
+            recordFailure(job: job, error: error)
+        }
+
+        guard !ready.isEmpty else { return }
+
+        if cancellation.isCancelled || stopRequested {
+            for prepared in ready {
+                recordFailure(job: prepared.job, error: CompressionFailure.cancelled)
+            }
+            return
+        }
+
+        let saveRequests = ready.map { prepared in
+            PhotoSaveRequest(
+                url: prepared.outputURL,
+                creationDate: prepared.item.creationDate,
+                coordinate: prepared.item.coordinate,
+                isFavorite: prepared.item.isFavorite,
+                sourceAssetIdentifier: prepared.item.id,
+                originalFilename: prepared.item.originalFilename,
+                pairedVideoURL: prepared.motionURL
+            )
+        }
+
+        do {
+            let createdIDs = try await library.savePhotos(saveRequests)
+            var savedOriginalIDs: [String] = []
+            savedOriginalIDs.reserveCapacity(ready.count)
+
+            for prepared in ready {
+                if let createdIdentifier = createdIDs[prepared.item.id] {
+                    savedOriginalIDs.append(prepared.item.id)
+                    recordCompletion(
+                        job: prepared.job,
+                        outputBytes: prepared.outputBytes,
+                        createdIdentifier: createdIdentifier
+                    )
+                } else {
+                    recordFailure(job: prepared.job, error: CompressionFailure.outputMissing)
+                }
+            }
+            await deleteOriginalsIfRequested(identifiers: savedOriginalIDs, options: options)
+        } catch {
+            // Fall back to saving individually so one failing asset never aborts the rest of the batch.
+            var savedOriginalIDs: [String] = []
+            for prepared in ready {
+                if cancellation.isCancelled || stopRequested {
+                    recordFailure(job: prepared.job, error: CompressionFailure.cancelled)
+                    continue
+                }
+                do {
+                    let createdIdentifier = try await library.savePhoto(
+                        at: prepared.outputURL,
+                        creationDate: prepared.item.creationDate,
+                        coordinate: prepared.item.coordinate,
+                        isFavorite: prepared.item.isFavorite,
+                        sourceAssetIdentifier: prepared.item.id,
+                        originalFilename: prepared.item.originalFilename,
+                        pairedVideoURL: prepared.motionURL
+                    )
+                    savedOriginalIDs.append(prepared.item.id)
+                    recordCompletion(
+                        job: prepared.job,
+                        outputBytes: prepared.outputBytes,
+                        createdIdentifier: createdIdentifier
+                    )
+                } catch {
+                    recordFailure(job: prepared.job, error: error)
+                }
+            }
+            await deleteOriginalsIfRequested(identifiers: savedOriginalIDs, options: options)
+        }
     }
 
-    private func run(
+    private nonisolated static func preparePhoto(
         job: CompressionJob,
         item: MediaItem,
         options: CompressionOptions,
-        cancellation: CancellationBox
-    ) async throws -> JobOutcome {
-        let fileExtension = item.kind == .video ? "mov" : options.effectiveImageFormat.fileExtension
-        let outputURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent("hevc-output-\(UUID().uuidString)")
-            .appendingPathExtension(fileExtension)
-
-        defer {
-            try? FileManager.default.removeItem(at: outputURL)
+        library: PhotoLibraryService,
+        cancellation: CancellationBox,
+        continuation: AsyncStream<CompressionEvent>.Continuation
+    ) async -> PhotoPrepResult {
+        if cancellation.isCancelled {
+            return .failed(job, CompressionFailure.cancelled)
         }
 
-        switch item.kind {
-        case .video:
-            guard let source = await library.videoSource(for: item.id) else {
-                throw CompressionFailure.assetUnavailable
+        let outputURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("hevc-output-\(UUID().uuidString)")
+            .appendingPathExtension(options.effectiveImageFormat.fileExtension)
+
+        var motionURL: URL?
+
+        func cleanup() {
+            try? FileManager.default.removeItem(at: outputURL)
+            if let motionURL {
+                try? FileManager.default.removeItem(at: motionURL)
             }
-            defer {
-                if source.isTemporary {
-                    try? FileManager.default.removeItem(at: source.url)
-                }
-            }
+        }
 
-            let result = try await VideoCompressor().compress(
-                sourceURL: source.url,
-                outputURL: outputURL,
-                quality: options.videoQuality,
-                creationDate: item.creationDate,
-                coordinate: item.coordinate,
-                maxLongEdge: options.maxLongEdge,
-                maxFrameRate: options.maxFrameRate,
-                cancellation: cancellation,
-                progress: { [continuation, assetIdentifier = item.id] fraction in
-                    continuation.yield(.progress(assetIdentifier: assetIdentifier, fraction: fraction))
-                }
-            )
-
-            if cancellation.isCancelled { throw CompressionFailure.cancelled }
-
-            continuation.yield(.jobVerifying(assetIdentifier: item.id))
-            _ = try await CompressionVerifier.verifyVideo(
-                at: outputURL,
-                sourceBytes: job.sourceBytes,
-                expectsAudio: item.hasAudio
-            )
-
-            if cancellation.isCancelled { throw CompressionFailure.cancelled }
-
-            let createdIdentifier = try await library.saveVideo(
-                at: outputURL,
-                creationDate: item.creationDate,
-                coordinate: item.coordinate,
-                isFavorite: item.isFavorite,
-                sourceAssetIdentifier: item.id,
-                originalFilename: item.originalFilename
-            )
-            await deleteOriginalIfRequested(item: item, options: options)
-            return JobOutcome(
-                outputBytes: result.outputByteCount,
-                createdIdentifier: createdIdentifier
-            )
-
-        case .photo:
+        do {
             guard let image = await library.imageData(for: item.id) else {
                 throw CompressionFailure.assetUnavailable
             }
 
-            let motion = item.isLivePhoto && options.keepLivePhoto
-                ? await library.livePhotoMotionSource(for: item.id)
-                : nil
-            defer {
-                if let motion, motion.isTemporary {
-                    try? FileManager.default.removeItem(at: motion.url)
-                }
+            if cancellation.isCancelled { throw CompressionFailure.cancelled }
+
+            if item.isLivePhoto && options.keepLivePhoto,
+               let motion = await library.livePhotoMotionSource(for: item.id) {
+                motionURL = motion.url
             }
 
-            let data = image.data
-            let format = options.effectiveImageFormat
-            let quality = options.imageQuality
-            let targetURL = outputURL
+            if cancellation.isCancelled { throw CompressionFailure.cancelled }
 
-            let result = try await Task.detached(priority: .userInitiated) {
-                try ImageCompressor().compress(
-                    data: data,
-                    format: format,
-                    quality: quality,
-                    maxPixelSize: options.maxImagePixel,
-                    outputURL: targetURL
-                )
-            }.value
+            let result = try ImageCompressor().compress(
+                data: image.data,
+                format: options.effectiveImageFormat,
+                quality: options.imageQuality,
+                maxPixelSize: options.maxImagePixel,
+                outputURL: outputURL
+            )
 
             if cancellation.isCancelled { throw CompressionFailure.cancelled }
 
@@ -258,27 +369,131 @@ actor CompressionQueueActor {
 
             if cancellation.isCancelled { throw CompressionFailure.cancelled }
 
-            let createdIdentifier = try await library.savePhoto(
-                at: outputURL,
-                creationDate: item.creationDate,
-                coordinate: item.coordinate,
-                isFavorite: item.isFavorite,
-                sourceAssetIdentifier: item.id,
-                originalFilename: item.originalFilename,
-                pairedVideoURL: motion?.url
+            return .ready(
+                PreparedPhoto(
+                    job: job,
+                    item: item,
+                    outputURL: outputURL,
+                    outputBytes: result.outputByteCount,
+                    motionURL: motionURL
+                )
             )
-            await deleteOriginalIfRequested(item: item, options: options)
-            return JobOutcome(
-                outputBytes: result.outputByteCount,
-                createdIdentifier: createdIdentifier
-            )
+        } catch {
+            cleanup()
+            return .failed(job, error)
         }
     }
 
-    private func deleteOriginalIfRequested(item: MediaItem, options: CompressionOptions) async {
-        guard options.replaceOriginals, options.originalsDeletionApproved else { return }
+    private func recordCompletion(
+        job: CompressionJob,
+        outputBytes: Int64,
+        createdIdentifier: String?
+    ) {
+        var finished = job
+        finished.outputByteCount = outputBytes
+        finished.outputIdentifier = createdIdentifier
+        finished.phase = .completed(savedBytes: max(0, finished.sourceBytes - outputBytes))
+        finished.updatedAt = .now
+        stats.record(finished)
+        continuation.yield(.jobCompleted(finished))
+    }
+
+    private func recordFailure(job: CompressionJob, error: any Error) {
+        var finished = job
+        finished.updatedAt = .now
+        if let failure = error as? CompressionFailure, failure.keepsOriginal {
+            finished.phase = .keptOriginal
+            stats.record(finished)
+            continuation.yield(.jobCompleted(finished))
+        } else if let failure = error as? CompressionFailure {
+            finished.phase = .failed(failure)
+            stats.record(finished)
+            continuation.yield(.jobFailed(finished))
+        } else if error is CancellationError {
+            finished.phase = .cancelled
+            stats.record(finished)
+            continuation.yield(.jobFailed(finished))
+        } else {
+            finished.phase = .failed(.encodingFailed(error.localizedDescription))
+            stats.record(finished)
+            continuation.yield(.jobFailed(finished))
+        }
+    }
+
+    private func runVideo(
+        job: CompressionJob,
+        options: CompressionOptions,
+        cancellation: CancellationBox
+    ) async throws -> JobOutcome {
+        let item: MediaItem
+        if let cached = itemCache[job.assetIdentifier] {
+            item = cached
+        } else if let fetched = await library.fetchItem(identifier: job.assetIdentifier) {
+            itemCache[job.assetIdentifier] = fetched
+            item = fetched
+        } else {
+            throw CompressionFailure.assetUnavailable
+        }
+
+        let outputURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("hevc-output-\(UUID().uuidString)")
+            .appendingPathExtension("mov")
+
+        defer {
+            try? FileManager.default.removeItem(at: outputURL)
+        }
+
+        guard let source = await library.videoAsset(for: item.id) else {
+            throw CompressionFailure.assetUnavailable
+        }
+        defer {
+            source.cleanup()
+        }
+
+        let result = try await VideoCompressor().compress(
+            source: source,
+            outputURL: outputURL,
+            quality: options.videoQuality,
+            creationDate: item.creationDate,
+            coordinate: item.coordinate,
+            maxLongEdge: options.maxLongEdge,
+            maxFrameRate: options.maxFrameRate,
+            cancellation: cancellation,
+            progress: { [continuation, assetIdentifier = item.id] fraction in
+                continuation.yield(.progress(assetIdentifier: assetIdentifier, fraction: fraction))
+            }
+        )
+
+        if cancellation.isCancelled { throw CompressionFailure.cancelled }
+
+        continuation.yield(.jobVerifying(assetIdentifier: item.id))
+        _ = try await CompressionVerifier.verifyVideo(
+            at: outputURL,
+            sourceBytes: job.sourceBytes,
+            expectsAudio: item.hasAudio
+        )
+
+        if cancellation.isCancelled { throw CompressionFailure.cancelled }
+
+        let createdIdentifier = try await library.saveVideo(
+            at: outputURL,
+            creationDate: item.creationDate,
+            coordinate: item.coordinate,
+            isFavorite: item.isFavorite,
+            sourceAssetIdentifier: item.id,
+            originalFilename: item.originalFilename
+        )
+        await deleteOriginalsIfRequested(identifiers: [item.id], options: options)
+        return JobOutcome(
+            outputBytes: result.outputByteCount,
+            createdIdentifier: createdIdentifier
+        )
+    }
+
+    private func deleteOriginalsIfRequested(identifiers: [String], options: CompressionOptions) async {
+        guard !identifiers.isEmpty, options.replaceOriginals, options.originalsDeletionApproved else { return }
         do {
-            try await library.deleteAssets(identifiers: [item.id])
+            try await library.deleteAssets(identifiers: identifiers)
         } catch {
             Self.logger.error("Original deletion failed: \(error.localizedDescription, privacy: .public)")
         }

@@ -14,6 +14,32 @@ struct VideoSource: Sendable {
     let isTemporary: Bool
 }
 
+final class VideoAssetSource: @unchecked Sendable {
+    let asset: AVAsset
+    let temporaryURL: URL?
+
+    init(asset: AVAsset, temporaryURL: URL? = nil) {
+        self.asset = asset
+        self.temporaryURL = temporaryURL
+    }
+
+    func cleanup() {
+        if let temporaryURL {
+            try? FileManager.default.removeItem(at: temporaryURL)
+        }
+    }
+}
+
+struct PhotoSaveRequest: Sendable {
+    let url: URL
+    let creationDate: Date?
+    let coordinate: GeoCoordinate?
+    let isFavorite: Bool
+    let sourceAssetIdentifier: String
+    let originalFilename: String?
+    let pairedVideoURL: URL?
+}
+
 extension PhotoLibraryService {
     func imageData(for identifier: String) async -> ImageSourceData? {
         let fetchResult = PHAsset.fetchAssets(withLocalIdentifiers: [identifier], options: nil)
@@ -87,6 +113,66 @@ extension PhotoLibraryService {
         }
     }
 
+    func videoAsset(for identifier: String) async -> VideoAssetSource? {
+        let fetchResult = PHAsset.fetchAssets(withLocalIdentifiers: [identifier], options: nil)
+        guard let asset = fetchResult.firstObject else { return nil }
+
+        let requestOptions = PHVideoRequestOptions()
+        requestOptions.isNetworkAccessAllowed = false
+        requestOptions.deliveryMode = .automatic
+
+        let gate = ResumeGate()
+        let directAsset: VideoAssetSource? = await withCheckedContinuation { continuation in
+            PHImageManager.default().requestAVAsset(forVideo: asset, options: requestOptions) { avAsset, _, _ in
+                guard gate.claim() else { return }
+                guard let avAsset else {
+                    continuation.resume(returning: nil)
+                    return
+                }
+                if let urlAsset = avAsset as? AVURLAsset {
+                    guard FileManager.default.fileExists(atPath: urlAsset.url.path) else {
+                        continuation.resume(returning: nil)
+                        return
+                    }
+                    continuation.resume(returning: VideoAssetSource(asset: urlAsset))
+                    return
+                }
+                // AVComposition (slow-mo or edited videos) can be read directly by AVAssetReader
+                // without copying the source media into /tmp.
+                if avAsset.tracks(withMediaType: .video).first?.formatDescriptions.first != nil {
+                    continuation.resume(returning: VideoAssetSource(asset: avAsset))
+                } else {
+                    continuation.resume(returning: nil)
+                }
+            }
+
+            Task {
+                try? await Task.sleep(for: .milliseconds(20_000))
+                if gate.claim() {
+                    continuation.resume(returning: nil)
+                }
+            }
+        }
+
+        if let directAsset {
+            return directAsset
+        }
+
+        guard let resource = originalVideoResource(for: asset) else { return nil }
+        let fileExtension = UTType(resource.uniformTypeIdentifier)?.preferredFilenameExtension ?? "mov"
+        let temporaryURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("hevc-source-\(UUID().uuidString)")
+            .appendingPathExtension(fileExtension)
+
+        do {
+            try await writeResource(resource, to: temporaryURL)
+            return VideoAssetSource(asset: AVURLAsset(url: temporaryURL), temporaryURL: temporaryURL)
+        } catch {
+            try? FileManager.default.removeItem(at: temporaryURL)
+            return nil
+        }
+    }
+
     func saveVideo(
         at url: URL,
         creationDate: Date?,
@@ -127,6 +213,43 @@ extension PhotoLibraryService {
         )
     }
 
+    func savePhotos(_ requests: [PhotoSaveRequest]) async throws -> [String: String] {
+        guard !requests.isEmpty else { return [:] }
+        let identifiersBox = LockedBox<[String: String]>([:])
+
+        try await PHPhotoLibrary.shared().performChanges {
+            let sourceIDs = requests.map(\.sourceAssetIdentifier)
+            let fetchResult = PHAsset.fetchAssets(withLocalIdentifiers: sourceIDs, options: nil)
+            var sourceAssets: [String: PHAsset] = [:]
+            sourceAssets.reserveCapacity(fetchResult.count)
+            fetchResult.enumerateObjects { asset, _, _ in
+                sourceAssets[asset.localIdentifier] = asset
+            }
+
+            var created: [String: String] = [:]
+            created.reserveCapacity(requests.count)
+
+            for item in requests {
+                let placeholderID = Self.enqueueAssetCreation(
+                    at: item.url,
+                    type: .photo,
+                    creationDate: item.creationDate,
+                    coordinate: item.coordinate,
+                    isFavorite: item.isFavorite,
+                    sourceAsset: sourceAssets[item.sourceAssetIdentifier],
+                    originalFilename: item.originalFilename,
+                    pairedVideoURL: item.pairedVideoURL
+                )
+                if let placeholderID {
+                    created[item.sourceAssetIdentifier] = placeholderID
+                }
+            }
+            identifiersBox.value = created
+        }
+
+        return identifiersBox.value ?? [:]
+    }
+
     func deleteAssets(identifiers: [String]) async throws {
         guard !identifiers.isEmpty else { return }
         try await PHPhotoLibrary.shared().performChanges {
@@ -165,40 +288,61 @@ extension PhotoLibraryService {
             let sourceAsset: PHAsset? = sourceAssetIdentifier.flatMap {
                 PHAsset.fetchAssets(withLocalIdentifiers: [$0], options: nil).firstObject
             }
-
-            let request = PHAssetCreationRequest.forAsset()
-            request.creationDate = sourceAsset?.creationDate ?? creationDate
-            if let sourceLocation = sourceAsset?.location {
-                request.location = sourceLocation
-            } else if let coordinate {
-                request.location = CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
-            }
-            request.isFavorite = sourceAsset?.isFavorite ?? isFavorite
-
-            let options = PHAssetResourceCreationOptions()
-            options.shouldMoveFile = true
-            if let originalFilename, !originalFilename.isEmpty {
-                let targetExtension = url.pathExtension
-                if !targetExtension.isEmpty {
-                    let base = (originalFilename as NSString).deletingPathExtension
-                    options.originalFilename = base.isEmpty ? originalFilename : "\(base).\(targetExtension)"
-                } else {
-                    options.originalFilename = originalFilename
-                }
-            }
-            request.addResource(with: type, fileURL: url, options: options)
-            if let pairedVideoURL, FileManager.default.fileExists(atPath: pairedVideoURL.path) {
-                let motionOptions = PHAssetResourceCreationOptions()
-                motionOptions.shouldMoveFile = true
-                request.addResource(with: .pairedVideo, fileURL: pairedVideoURL, options: motionOptions)
-            }
-            identifierBox.value = request.placeholderForCreatedAsset?.localIdentifier
+            identifierBox.value = Self.enqueueAssetCreation(
+                at: url,
+                type: type,
+                creationDate: creationDate,
+                coordinate: coordinate,
+                isFavorite: isFavorite,
+                sourceAsset: sourceAsset,
+                originalFilename: originalFilename,
+                pairedVideoURL: pairedVideoURL
+            )
         }
 
         guard let identifier = identifierBox.value else {
             throw CompressionFailure.outputMissing
         }
         return identifier
+    }
+
+    private static func enqueueAssetCreation(
+        at url: URL,
+        type: PHAssetResourceType,
+        creationDate: Date?,
+        coordinate: GeoCoordinate?,
+        isFavorite: Bool,
+        sourceAsset: PHAsset?,
+        originalFilename: String?,
+        pairedVideoURL: URL?
+    ) -> String? {
+        let request = PHAssetCreationRequest.forAsset()
+        request.creationDate = sourceAsset?.creationDate ?? creationDate
+        if let sourceLocation = sourceAsset?.location {
+            request.location = sourceLocation
+        } else if let coordinate {
+            request.location = CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
+        }
+        request.isFavorite = sourceAsset?.isFavorite ?? isFavorite
+
+        let options = PHAssetResourceCreationOptions()
+        options.shouldMoveFile = true
+        if let originalFilename, !originalFilename.isEmpty {
+            let targetExtension = url.pathExtension
+            if !targetExtension.isEmpty {
+                let base = (originalFilename as NSString).deletingPathExtension
+                options.originalFilename = base.isEmpty ? originalFilename : "\(base).\(targetExtension)"
+            } else {
+                options.originalFilename = originalFilename
+            }
+        }
+        request.addResource(with: type, fileURL: url, options: options)
+        if let pairedVideoURL, FileManager.default.fileExists(atPath: pairedVideoURL.path) {
+            let motionOptions = PHAssetResourceCreationOptions()
+            motionOptions.shouldMoveFile = true
+            request.addResource(with: .pairedVideo, fileURL: pairedVideoURL, options: motionOptions)
+        }
+        return request.placeholderForCreatedAsset?.localIdentifier
     }
 
     private func writeResource(_ resource: PHAssetResource, to url: URL) async throws {
